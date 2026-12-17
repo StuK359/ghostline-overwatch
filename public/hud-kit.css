@@ -1,0 +1,350 @@
+/* ============================================================
+   ORBIT / HUD-KIT  —  real-time telemetry components
+   v2.3  ·  drop-in custom elements, no build step
+   ============================================================ */
+
+/* ---------- metric-matched font fallbacks ----------
+   Chakra Petch and JetBrains Mono arrive over the network; until they do,
+   these rules reshape locally installed Arial / Courier New to the
+   webfonts' metrics (size-adjust + ascent/descent overrides computed from
+   the actual font tables). The swap still happens -- it just stops moving
+   the layout. JetBrains Mono and Courier New share the same 0.60 em
+   advance, so that swap is metrically invisible. */
+@font-face {
+  font-family: "Chakra Petch Fallback";
+  src: local("Arial"), local("Liberation Sans"), local("Helvetica Neue"), local("Helvetica");
+  size-adjust: 103.73%;
+  ascent-override: 95.63%;
+  descent-override: 29.69%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "JetBrains Mono Fallback";
+  src: local("Courier New"), local("Liberation Mono"), local("Courier");
+  size-adjust: 100%;
+  ascent-override: 102.02%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+}
+
+:root {
+  /* plate */
+  --hud-void:       #0B0910;
+  --hud-plate:      #0F0C15;
+  --hud-panel:      #14101E;
+
+  /* structure */
+  --hud-line:       #2B2440;
+  --hud-line-soft:  #1B1628;
+
+  /* ink */
+  --hud-ink:        #ECE8F7;
+  --hud-mute:       #7A7095;
+
+  /* signal */
+  --hud-halo:       #E8A93D;
+  --hud-halo-dim:   #8A6127;
+  --hud-warn:       #E0763A;
+  --hud-crit:       #E0606B;
+
+  /* metrics */
+  --hud-hair:       0.75;          /* svg stroke width, user units */
+  --hud-track:      0.16em;        /* label letter-spacing */
+  --hud-mono:       "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --hud-face:       "Chakra Petch", "Chakra Petch Fallback", var(--hud-mono);
+}
+
+/* ---------- shared element chrome ---------- */
+
+hud-dial, hud-arc, hud-load-ring, hud-orbit, hud-radar, hud-burst,
+hud-sparkline, hud-area, hud-bars, hud-meter, hud-ribbon, hud-timeline,
+hud-matrix, hud-heatgrid, hud-braille, hud-sequence,
+hud-nodes, hud-cluster, hud-hexes, hud-tree, hud-reticle {
+  display: block;
+  width: 100%;
+  color: var(--hud-halo);
+}
+
+hud-dial svg, hud-arc svg, hud-load-ring svg, hud-orbit svg, hud-radar svg,
+hud-burst svg, hud-sparkline svg, hud-area svg, hud-bars svg, hud-meter svg,
+hud-ribbon svg, hud-timeline svg, hud-matrix svg, hud-heatgrid svg,
+hud-braille svg, hud-sequence svg, hud-nodes svg, hud-cluster svg,
+hud-hexes svg, hud-tree svg, hud-reticle svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  /* keeps a mark instrument-sized in a wide panel instead of ballooning */
+  max-height: var(--hud-mark-max, 210px);
+  overflow: visible;
+}
+
+
+/* ---------- pre-upgrade placeholders ----------
+   A mark's height comes from the SVG that hud-kit.js injects, so before
+   the definition registers, a bare <hud-*> tag is a zero-height box -- and
+   a deferred or slow script shoves the whole page down when it lands
+   (that shove is what Cumulative Layout Shift measures). Until upgrade,
+   each mark reserves the exact box its SVG will occupy: the aspect ratio
+   of its viewBox, under the same size cap. The script then draws into
+   space that was already there. */
+hud-dial:not(:defined), hud-arc:not(:defined), hud-load-ring:not(:defined),
+hud-orbit:not(:defined), hud-radar:not(:defined), hud-burst:not(:defined),
+hud-sparkline:not(:defined), hud-area:not(:defined), hud-bars:not(:defined),
+hud-meter:not(:defined), hud-ribbon:not(:defined), hud-timeline:not(:defined),
+hud-matrix:not(:defined), hud-heatgrid:not(:defined), hud-braille:not(:defined),
+hud-sequence:not(:defined), hud-nodes:not(:defined), hud-cluster:not(:defined),
+hud-hexes:not(:defined), hud-tree:not(:defined), hud-reticle:not(:defined) {
+  max-height: var(--hud-mark-max, 210px);
+}
+/* each ratio mirrors the element's viewBox in hud-kit.js */
+hud-load-ring:not(:defined), hud-radar:not(:defined), hud-burst:not(:defined),
+hud-nodes:not(:defined), hud-reticle:not(:defined)   { aspect-ratio: 100 / 100; }
+hud-cluster:not(:defined), hud-hexes:not(:defined),
+hud-tree:not(:defined)                               { aspect-ratio: 100 / 76; }
+hud-dial:not(:defined)                               { aspect-ratio: 120 / 86; }
+hud-orbit:not(:defined)                              { aspect-ratio: 120 / 88; }
+hud-arc:not(:defined)                                { aspect-ratio: 120 / 72; }
+hud-matrix:not(:defined), hud-heatgrid:not(:defined) { aspect-ratio: 120 / 62; }
+hud-sparkline:not(:defined), hud-area:not(:defined),
+hud-bars:not(:defined), hud-ribbon:not(:defined)     { aspect-ratio: 160 / 54; }
+hud-timeline:not(:defined)                           { aspect-ratio: 160 / 40; }
+hud-sequence:not(:defined)                           { aspect-ratio: 160 / 26; }
+hud-meter:not(:defined)                              { aspect-ratio: 160 / 24; }
+hud-braille:not(:defined)                            { aspect-ratio: 160 / 14; }
+/* chrome elements reserve one line box in their own metrics: a ::before
+   nbsp set in the same face/size the script will inject, so the reserve
+   is exact under any page line-height (and vanishes on upgrade) */
+hud-readout:not(:defined)::before { content: "\00a0"; font-family: var(--hud-face); font-size: 15px; }
+hud-status:not(:defined)::before,
+hud-ticker:not(:defined)::before  { content: "\00a0"; }
+hud-status:not(:defined)          { min-width: 72px; }
+hud-log:not(:defined)             { min-height: calc(var(--hud-log-rows, 6) * 1.65em); }
+
+/* Each mark is an independent paint island: a needle sweeping inside one
+   instrument can never invalidate layout for the plate around it. */
+hud-dial, hud-arc, hud-load-ring, hud-orbit, hud-radar, hud-burst,
+hud-sparkline, hud-area, hud-bars, hud-meter, hud-ribbon, hud-timeline,
+hud-matrix, hud-heatgrid, hud-braille, hud-sequence,
+hud-nodes, hud-cluster, hud-hexes, hud-tree, hud-reticle,
+hud-readout, hud-ticker, hud-log {
+  contain: layout paint style;
+}
+
+/* non-scaling strokes keep true hairlines whatever size the mark is drawn at */
+.hud-hair, .hud-stroke, .hud-signal, .hud-dim { vector-effect: non-scaling-stroke; }
+.hud-hair   { fill: none; stroke: var(--hud-line);     stroke-width: 1; }
+.hud-stroke { fill: none; stroke: var(--hud-ink);      stroke-width: 1; }
+.hud-signal { fill: none; stroke: var(--hud-halo);     stroke-width: 1.6; }
+.hud-dim    { fill: none; stroke: var(--hud-halo-dim); stroke-width: 1; }
+.hud-fill   { fill: var(--hud-halo); stroke: none; }
+.hud-fill-d { fill: var(--hud-halo-dim); stroke: none; }
+
+.hud-t {
+  font-family: var(--hud-mono);
+  font-size: 4.4px;
+  letter-spacing: var(--hud-track);
+  fill: var(--hud-mute);
+  text-transform: uppercase;
+}
+.hud-t.lit  { fill: var(--hud-ink); }
+.hud-t.big  { font-family: var(--hud-face); font-size: 13px; letter-spacing: 0.02em; fill: var(--hud-ink); }
+.hud-t.mid  { font-family: var(--hud-face); font-size: 8px;  letter-spacing: 0.04em; fill: var(--hud-ink); }
+
+/* Any glyph that changes 60 times a second gets fixed-advance figures.
+   Proportional numerals give `1` a narrower advance than `8`, so a centred
+   readout shimmers sideways as it counts. `tnum` silently does nothing if
+   the face lacks the feature — the mono fallback is fixed-pitch anyway. */
+.hud-t, .hud-t.big, .hud-t.mid {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+.hud-t.jp   { font-size: 3.4px; letter-spacing: 0.24em; fill: var(--hud-halo-dim); }
+
+[data-state="warn"] .hud-signal, [data-state="warn"] .hud-fill { stroke: var(--hud-warn); }
+[data-state="warn"] .hud-fill { fill: var(--hud-warn); }
+[data-state="crit"] .hud-signal { stroke: var(--hud-crit); }
+[data-state="crit"] .hud-fill   { fill: var(--hud-crit); }
+
+/* nowrap content (the ticker tape, a long readout label) must not leak
+   its min-content width into the grid or flex track that holds it -- with
+   the default `min-width: auto`, one 1300px tape silently inflates the
+   whole column and every sibling panel with it. Inline-size containment
+   zeroes that contribution: these two fill the space they are given. */
+hud-ticker, hud-readout { contain: layout paint style inline-size; }
+
+/* wide time-series marks stay dense rather than stretching to the size cap */
+hud-sparkline, hud-area, hud-bars, hud-ribbon, hud-timeline { --hud-mark-max: 150px; }
+hud-meter, hud-braille, hud-sequence { --hud-mark-max: 60px; }
+
+/* ---------- hud-globe : canvas globe, drag to turn ----------
+   The host owns its box (aspect-ratio here, or any width/height you set);
+   the canvas fills it, so there is nothing to reserve before upgrade and
+   the :not(:defined) placeholder is this same rule. pan-y leaves vertical
+   page scrolling to the browser and gives horizontal drags to the globe. */
+hud-globe {
+  display: block;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 100 / 82;
+  max-height: var(--hud-mark-max, 360px);
+  color: var(--hud-halo);
+  contain: layout paint style;
+  cursor: grab;
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+hud-globe[data-drag] { cursor: grabbing; }
+hud-globe[drag="off"] { cursor: auto; touch-action: auto; }
+hud-globe:focus { outline: none; }
+hud-globe:focus-visible { outline: 1px solid var(--hud-halo); outline-offset: 2px; }
+hud-globe > canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+
+/* ---------- hud-panel : bracketed frame ---------- */
+
+hud-panel {
+  position: relative;
+  display: block;
+  padding: 14px 14px 12px;
+  background: var(--hud-panel);
+  border: 1px solid var(--hud-line-soft);
+}
+hud-panel::before, hud-panel::after {
+  content: "";
+  position: absolute;
+  width: 9px; height: 9px;
+  border: 1px solid var(--hud-halo-dim);
+  pointer-events: none;
+}
+hud-panel::before { top: -1px;  left: -1px;  border-right: 0; border-bottom: 0; }
+hud-panel::after  { bottom: -1px; right: -1px; border-left: 0;  border-top: 0; }
+
+hud-panel > .hud-panel-bar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  font-family: var(--hud-mono);
+  font-size: 9px;
+  letter-spacing: var(--hud-track);
+  text-transform: uppercase;
+  color: var(--hud-ink);
+}
+hud-panel > .hud-panel-bar .id { color: var(--hud-mute); }
+hud-panel > .hud-panel-bar .rule {
+  flex: 1;
+  height: 1px;
+  background: repeating-linear-gradient(90deg, var(--hud-line) 0 2px, transparent 2px 5px);
+  transform: translateY(-3px);
+}
+
+/* ---------- hud-readout ---------- */
+
+hud-readout {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-family: var(--hud-mono);
+  font-size: 10px;
+  letter-spacing: var(--hud-track);
+  text-transform: uppercase;
+  color: var(--hud-mute);
+  border-bottom: 1px solid var(--hud-line-soft);
+  padding: 5px 0;
+}
+hud-readout .k { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+hud-readout .v {
+  font-family: var(--hud-face);
+  font-size: 15px;
+  letter-spacing: 0;
+  color: var(--hud-ink);
+  font-variant-numeric: tabular-nums;
+}
+hud-readout .u { color: var(--hud-halo-dim); }
+hud-readout .d { min-width: 3.2em; text-align: right; color: var(--hud-halo); }
+hud-readout .d[data-dir="-"] { color: var(--hud-crit); }
+
+/* ---------- hud-status ---------- */
+
+hud-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 9px 3px 7px;
+  border: 1px solid var(--hud-line);
+  font-family: var(--hud-mono);
+  font-size: 9px;
+  letter-spacing: var(--hud-track);
+  text-transform: uppercase;
+  color: var(--hud-ink);
+  white-space: nowrap;
+}
+hud-status .led {
+  width: 5px; height: 5px;
+  background: var(--hud-halo);
+  box-shadow: 0 0 6px var(--hud-halo);
+}
+hud-status[state="warn"] { border-color: color-mix(in srgb, var(--hud-warn) 45%, transparent); }
+hud-status[state="warn"] .led { background: var(--hud-warn); box-shadow: 0 0 6px var(--hud-warn); }
+hud-status[state="crit"] { border-color: color-mix(in srgb, var(--hud-crit) 55%, transparent); }
+hud-status[state="crit"] .led { background: var(--hud-crit); box-shadow: 0 0 6px var(--hud-crit); }
+hud-status .meta { color: var(--hud-mute); }
+hud-status.blink .led { animation: hud-blink 1.1s steps(1) infinite; }
+@keyframes hud-blink { 50% { opacity: 0.15; } }
+
+/* ---------- hud-ticker ---------- */
+
+hud-ticker {
+  display: block;
+  overflow: hidden;
+  font-family: var(--hud-mono);
+  font-size: 10px;
+  letter-spacing: var(--hud-track);
+  color: var(--hud-mute);
+  border-top: 1px solid var(--hud-line-soft);
+  border-bottom: 1px solid var(--hud-line-soft);
+  padding: 5px 0;
+  white-space: nowrap;
+  mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+}
+hud-ticker .row { display: inline-block; will-change: transform; }
+hud-ticker b { color: var(--hud-ink); font-weight: 400; font-variant-numeric: tabular-nums; }
+hud-ticker s { color: var(--hud-halo-dim); text-decoration: none; padding: 0 12px; }
+
+/* ---------- hud-log ---------- */
+
+hud-log {
+  display: block;
+  overflow: hidden;
+  font-family: var(--hud-mono);
+  font-size: 9.5px;
+  line-height: 1.65;
+  letter-spacing: 0.06em;
+  color: var(--hud-mute);
+}
+hud-log .ln { display: flex; gap: 8px; opacity: 0.4; }
+hud-log .ln:nth-last-child(-n+3) { opacity: 0.72; }
+hud-log .ln:last-child { opacity: 1; color: var(--hud-ink); }
+hud-log .ts { color: var(--hud-halo-dim); }
+hud-log .ln[data-lv="warn"] { color: var(--hud-warn); }
+hud-log .ln[data-lv="crit"] { color: var(--hud-crit); }
+
+
+/* ---------- signal state ----------
+   The accent is a claim that data is arriving. An element that has never
+   received a value -- no `value`, no `demo`, nothing pushed -- carries
+   data-signal="none" and draws its signal ink in the dim tone: the seeded
+   ambient series still reads as an instrument, just not a live one. The
+   first successful push() flips it to data-signal="live". Placed last so
+   it also outranks warn/crit recolouring -- seeded fake data can never
+   raise a threshold colour. */
+[data-signal="none"] .hud-signal   { stroke: var(--hud-halo-dim); }
+[data-signal="none"] .hud-fill     { fill: var(--hud-halo-dim); }
+hud-readout[data-signal="none"] .v { color: var(--hud-mute); }
+hud-readout[data-signal="none"] .d { color: var(--hud-halo-dim); }
+
+@media (prefers-reduced-motion: reduce) {
+  hud-status.blink .led { animation: none; }
+}

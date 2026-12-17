@@ -1,0 +1,11 @@
+.git
+.env
+bin/radar-token.txt
+bin/nasa-key.txt
+bin/gdelt-cache/
+data/
+logs/
+public/snapshot.js
+public/crash.js
+*.log
+.DS_Store

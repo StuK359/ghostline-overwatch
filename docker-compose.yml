@@ -1,0 +1,16 @@
+# docker compose up -d      then open http://localhost:8077/
+services:
+  ghostline:
+    build: .
+    container_name: ghostline
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8077:8077"   # this computer only; use "8077:8077" to accept connections from your network
+    environment:
+      REFRESH_MINUTES: "60"
+      CRASH_HOURS: "6"
+      # Optional: Cloudflare Radar token for confirmed outages (see README). Put it in a .env file beside this one:
+      #   CF_RADAR_TOKEN=your-token
+      CF_RADAR_TOKEN: "${CF_RADAR_TOKEN:-}"
+      # Optional: free NASA API key (https://api.nasa.gov/) so the near-Earth-object feed is not rate-limited.
+      NASA_API_KEY: "${NASA_API_KEY:-}"

@@ -1,0 +1,13 @@
+{
+  "name": "ghostline-overwatch",
+  "version": "1.0.0",
+  "description": "Ghostline: Global Overwatch - a self-hosted cyberpunk signals dashboard fed by public real-time data",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "once": "node server.js --once",
+    "check": "node -c server.js && node -c bin/refresh.js && node -c bin/crash-fetch.js && node -c bin/crash-build.js"
+  },
+  "engines": { "node": ">=18" }
+}

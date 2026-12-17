@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ghostline: Global Overwatch</title>
+<script>
+/* Lola bays (6-8) are an optional add-on for the separate Lola local agent. Off unless turned on:
+   ?lola=1 (default address http://127.0.0.1:8078) or ?lola=http://host:port turns them on and is remembered in this browser;
+   ?lola=0 turns them off again. With them off the stage is five bays, 10000x1600. */
+(function(){var p=new URLSearchParams(location.search),v=p.get('lola')||p.get('keel'),on=false;
+ try{if(v==='0'||v==='off'){['lola.on','lola.url','keel.url'].forEach(function(k){localStorage.removeItem(k)})}
+  else if(v){localStorage.setItem('lola.on','1');on=true}
+  else on=!!(localStorage.getItem('lola.on')||localStorage.getItem('lola.url')||localStorage.getItem('keel.url'))}
+ catch(e){on=!!v&&v!=='0'&&v!=='off'}
+ window.GHOSTLINE_LOLA=on;window.GHOSTLINE_W=on?16000:10000;if(!on)document.documentElement.classList.add('nolola')})();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="hud-kit.css">
+<style>
+/* layout: one 16000x1600 stage (6400x640 logical, drawn at 2.5x) in eight bays: net / world / sky / market / wire / lola / lola mind / lola growth.
+   Without the optional Lola bays it is 10000x1600 (4000x640 logical) in five.
+   Every colour and face comes from the HUD-KIT tokens in hud-kit.css; single dark theme by choice. */
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--hud-void);color:var(--hud-ink);overflow:hidden}
+#vp{position:fixed;inset:0;overflow:auto;display:flex;background:var(--hud-void)}
+#sizer{margin:auto;flex:none;position:relative}
+#stage{position:absolute;left:0;top:0;width:6400px;height:640px;transform-origin:0 0;
+  display:grid;grid-template-columns:700px 960px 700px 792px 792px 792px 792px 792px;grid-template-rows:44px 558px 22px;gap:8px;padding:10px 12px;
+  font:400 10px/1.5 var(--hud-mono);font-variant-numeric:tabular-nums;background:var(--hud-void)}
+/* five-bay layout when the optional Lola bays are off */
+.nolola #stage{width:4000px;grid-template-columns:700px 960px 700px 792px 792px}
+.nolola #bay6,.nolola #bay7,.nolola #bay8{display:none}
+#modebtn{position:fixed;right:10px;bottom:10px;z-index:5;font:500 11px var(--hud-mono);letter-spacing:var(--hud-track);text-transform:uppercase;
+  color:var(--hud-ink);background:var(--hud-plate);border:1px solid var(--hud-halo);padding:8px 12px;cursor:pointer}
+#modebtn:hover{color:var(--hud-halo)}
+#modebtn:focus-visible,a:focus-visible{outline:1px solid var(--hud-halo);outline-offset:2px}
+a{color:inherit;text-decoration:none}
+a:hover{color:var(--hud-halo)}
+
+.bay{display:grid;gap:8px;min-height:0;min-width:0}
+.split{display:grid;gap:8px;min-height:0;min-width:0}
+hud-panel{min-width:0;min-height:0}
+.g{display:grid;gap:6px 12px;align-items:center}
+.k{font-size:9px;letter-spacing:var(--hud-track);text-transform:uppercase;color:var(--hud-mute)}
+.v{font-family:var(--hud-face);font-size:15px;color:var(--hud-ink)}
+.halo{color:var(--hud-halo)}.warn{color:var(--hud-warn)}.crit{color:var(--hud-crit)}.mute{color:var(--hud-mute)}
+
+/* header / footer */
+#head{grid-column:1/-1;display:flex;align-items:center;gap:28px;border-bottom:1px solid var(--hud-line);padding-bottom:6px}
+.brand b{display:block;font:600 24px/1 var(--hud-face);letter-spacing:.16em}
+.brand b i{font-style:normal;color:var(--hud-halo)}
+.brand span{display:block;margin-top:5px;font-size:8px;letter-spacing:.3em;color:var(--hud-mute);text-transform:uppercase}
+#link .st{font:500 13px/1 var(--hud-face);letter-spacing:.18em}
+#link .ex{margin-top:5px;font-size:8px;letter-spacing:.08em;color:var(--hud-mute)}
+.clocks{margin-left:auto;display:flex;gap:26px}
+.clk .k{display:block;font-size:8px}
+.clk b{font:500 19px/1.2 var(--hud-face)}
+.clk.fic b{color:var(--hud-halo)}
+#foot{grid-column:1/-1;display:flex;align-items:center;gap:6px;overflow:hidden;white-space:nowrap}
+#foot .note{margin-left:auto;font-size:8px;letter-spacing:var(--hud-track);color:var(--hud-mute)}
+
+/* lists drawn by this page, in the kit's readout idiom */
+.lst .r{display:grid;gap:10px;align-items:baseline;padding:3px 0;border-bottom:1px solid var(--hud-line-soft);white-space:nowrap}
+.lst .r>*{overflow:hidden;text-overflow:ellipsis}
+.lst .n{display:block;font-size:8.5px;color:var(--hud-mute);overflow:hidden;text-overflow:ellipsis}
+.kev .r{grid-template-columns:96px 1fr auto}
+.out .r{grid-template-columns:40px minmax(0,1fr) 44px 28px;gap:8px;padding:2px 0}.out .r>:nth-child(n+3){text-align:right}
+.qk .r{grid-template-columns:30px 1fr 44px 40px}
+.ln2 .r{grid-template-columns:1fr auto}
+.tag{font-size:8px;letter-spacing:.1em;padding:1px 4px;border:1px solid currentColor;text-transform:uppercase}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.num{font:500 15px/1 var(--hud-face)}
+#mapwrap{position:relative;width:930px;height:359px}
+#mapwrap canvas{position:absolute;left:0;top:0;width:930px;height:359px}
+.legend{position:absolute;left:8px;bottom:6px;display:flex;gap:14px;font-size:8px;letter-spacing:var(--hud-track);color:var(--hud-mute);text-transform:uppercase}
+.legend i{display:inline-block;width:6px;height:6px;margin-right:5px}
+.heat{display:grid;grid-template-columns:88px 1fr;gap:16px;align-items:center}
+.pt{display:grid;grid-template-columns:62px 1fr 118px;gap:8px;align-items:center;font-size:8.5px;letter-spacing:.08em;margin:3px 0}
+.pt .tr{height:5px;background:var(--hud-line-soft)}
+.pt .tr i{display:block;height:100%;background:var(--hud-halo)}
+#stage .hud-t:not(.big):not(.mid):not(.jp){font-size:6.2px;letter-spacing:.1em}
+#stage hud-meter .hud-t{font-size:8px;letter-spacing:.08em}
+#stage .hud-panel-bar{white-space:nowrap}
+#stage .hud-panel-bar .id{overflow:hidden;text-overflow:ellipsis}
+#stage hud-readout{padding:2px 0;line-height:1.2}
+#corp{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#corp hud-status{letter-spacing:.06em;padding:3px 6px;min-width:0}
+#globewrap{position:relative;width:370px;height:304px}
+#cwrap{position:relative;width:100%;height:152px}
+#quakes .r:nth-child(n+4){display:none}
+#orb .r{padding:1px 0}   /* three rows have to fit the 170px row this panel sits in */
+#cwrap hud-globe{position:absolute;left:110px;top:-8px;right:-4px;bottom:-4px;width:auto;height:auto;max-height:none;aspect-ratio:auto}
+#cwrap .ov{max-width:170px}
+#cwrap .cr{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:5px;align-items:center;pointer-events:auto;cursor:pointer}
+#cwrap .cr i{font-style:normal;font-size:7px}#cwrap .cr span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#cwrap .cr b{font-weight:500;color:var(--hud-mute)}
+#cwrap #c_sum{white-space:nowrap}#cwrap #c_sum .num{font-size:14px}
+#drb .clinks div{display:flex;flex-direction:column;padding:.35em 0;border-bottom:1px solid var(--hud-line-soft)}#drb .clinks span{color:var(--hud-mute);font-size:.85em}
+#globewrap hud-globe{position:absolute;left:0;top:0;width:370px;height:304px;max-height:none;aspect-ratio:auto}
+.h-hold,hud-globe[stopped]~.ov .h-run{display:none}hud-globe[stopped]~.ov .h-hold{display:inline}
+.ov{position:absolute;pointer-events:none;font-size:9px;line-height:1.55}
+.ov .gr3{display:grid;grid-template-columns:26px 44px auto;gap:6px}
+.ov .gr3 span:nth-child(n+2){color:var(--hud-mute)}
+.nw{display:block;padding:4px 0;border-bottom:1px solid var(--hud-line-soft);font-size:9.5px;line-height:1.35}
+.nw span.x{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.nw .tag{margin-right:6px}
+hud-log .ln span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* kit workaround, as on the Crash Watch page: hud-meter writes its unlit colour as a fill attribute, which the kit's own
+   .hud-fill class rule outranks, so every segment drew lit whatever the value. Honour the attribute. */
+#stage hud-meter rect.hud-fill[fill="var(--hud-line)"]{fill:var(--hud-line)}
+#stage hud-meter[data-state] rect.hud-fill{stroke:none}
+/* bay 4 · the market (Crash Watch): one border around the whole bay, with its name set into the top edge */
+#bay4,#bay5{position:relative;border:1px solid var(--hud-halo-dim);padding:12px 8px 8px}
+.bay>.grp{position:absolute;top:-7px;left:14px;padding:0 8px;background:var(--hud-void);font:600 10px/1.2 var(--hud-face);letter-spacing:.2em;color:var(--hud-ink);white-space:nowrap}
+.bay>.grp i{font-style:normal;color:var(--hud-halo)}
+/* bay 5 · World Wire, after wire2.html: the kit's tokens retargeted to the wire's amber-on-slate plate inside this bay only,
+   then the same parts in the same order: headline tape, filter + source chips, wire log by hour, and the instrument rail
+   (wire rate, origin globe, sources, sync). Every colour is still a --hud-* token. */
+#bay5{--hud-void:#10151c;--hud-plate:#131a23;--hud-panel:#161d26;--hud-line:#2a3542;--hud-line-soft:#1e2731;--hud-ink:#dde3ea;--hud-mute:#8a95a1;--hud-halo:#f2a33c;--hud-halo-dim:#a06a22;background:var(--hud-void);color:var(--hud-ink)}
+#ww_top{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center}
+/* bay 6 · LOLA: perception (camera, microphone, this deck's own snapshot), its world model, and the self-improvement loop.
+   Everything comes from Lola's local status API (default http://127.0.0.1:8078/api/status), read by lola.js. */
+#bay6{position:relative;border:1px solid var(--hud-halo-dim);padding:12px 8px 8px}
+#k_top{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:8px;align-items:center}
+#k_top hud-status{letter-spacing:.06em;padding:3px 6px}
+#k_top .k{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#k_optic{position:relative;height:100%;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:6px}
+#k_frame{width:100%;height:100%;min-height:0;object-fit:contain;background:var(--hud-plate);border:1px solid var(--hud-line-soft);image-rendering:pixelated}
+#k_frame[hidden]+.k_nosig{display:flex}
+.k_nosig{display:none;position:absolute;inset:0 0 auto 0;height:70%;align-items:center;justify-content:center;letter-spacing:.3em;color:var(--hud-mute)}
+#k_facts .r,#k_dec .r,#k_alerts .r,#k_surp .r{grid-template-columns:minmax(0,1fr) auto}
+#k_dec .r{grid-template-columns:28px 56px minmax(0,1fr)}
+#k_facts,#k_dec,#k_alerts,#k_surp{overflow:hidden}
+#p_kfacts .lst .r,#p_kalerts .lst .r{padding:2px 0}
+#k_alerts .r{grid-template-columns:52px minmax(0,1fr)}
+/* bay 7 · LOLA MIND: the global workspace, attention schema, metacognition, drives and goals, self vs world, indicators */
+#bay7,#bay8{position:relative;border:1px solid var(--hud-halo-dim);padding:12px 8px 8px}
+#g_top{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center}
+#g_goals .r{grid-template-columns:minmax(0,1fr) 120px 40px;white-space:normal}
+#g_stages .r,#g_lessons .r{grid-template-columns:18px minmax(0,1fr);white-space:normal}
+#g_exp .r{grid-template-columns:70px minmax(0,1fr) 46px}
+#g_conv .r{grid-template-columns:minmax(0,1fr);white-space:normal}
+#g_bio{font:400 10px/1.5 var(--hud-mono);color:var(--hud-ink);overflow:hidden;height:100%}
+.gbar{height:5px;background:var(--hud-line-soft);margin-top:3px}.gbar>i{display:block;height:100%;background:var(--hud-halo)}
+#m_top{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center}
+#m_top hud-status{letter-spacing:.06em;padding:3px 6px}
+#m_ws .r{grid-template-columns:62px minmax(0,1fr) 44px;white-space:normal}
+#m_ws .r>span:nth-child(2){white-space:nowrap}
+#m_report{font:400 10px/1.5 var(--hud-mono);color:var(--hud-ink);overflow:hidden;height:100%}
+#m_report .nar{display:block;margin-top:6px;color:var(--hud-halo)}
+#m_goals .r{grid-template-columns:minmax(0,1fr) 70px}
+#m_acts .r{grid-template-columns:52px minmax(0,1fr)}
+#m_ind{display:grid;grid-template-columns:repeat(2,1fr);gap:3px 8px}
+#m_ind span{font-size:8.5px;letter-spacing:.06em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#m_ind b{display:inline-block;width:42px;font-weight:500}
+#m_ws,#m_goals,#m_acts,#m_att{overflow:hidden}
+#ww_top hud-status{letter-spacing:.06em;padding:3px 6px}
+.tape{overflow:hidden;white-space:nowrap;font-size:9px;letter-spacing:.08em;color:var(--hud-mute);border-top:1px solid var(--hud-line-soft);border-bottom:1px solid var(--hud-line-soft);background:var(--hud-plate);padding:4px 0;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent);mask-image:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent)}
+.tape .row{display:inline-block;padding-left:28px;animation:tape 150s linear infinite}
+.tape s{color:var(--hud-halo-dim);text-decoration:none;padding:0 8px 0 24px;text-transform:uppercase}
+@keyframes tape{from{transform:translateX(0)}to{transform:translateX(-100%)}}   /* wire2 starts 18% in on a full-width tape; this strip is far narrower than its text, so it starts flush */
+#ww_ctl{display:flex;gap:5px;align-items:center;min-width:0}
+#ww_q{flex:0 0 150px;min-width:0;background:var(--hud-panel);border:1px solid var(--hud-line);color:var(--hud-ink);padding:4px 8px;font:400 9px var(--hud-mono);letter-spacing:.04em;border-radius:0}
+#ww_q::placeholder{color:var(--hud-mute);opacity:.7}
+#ww_q:focus-visible,.chip:focus-visible{outline:1px solid var(--hud-halo);outline-offset:1px}
+#ww_chips{display:flex;gap:4px;flex-wrap:nowrap;min-width:0;overflow:hidden}
+.chip{border:1px solid var(--hud-line);background:transparent;color:var(--hud-mute);padding:3px 7px;font:400 8px var(--hud-mono);letter-spacing:.1em;text-transform:uppercase;border-radius:0;cursor:pointer;white-space:nowrap}
+.chip.on{border-color:var(--hud-halo-dim);color:var(--hud-halo)}
+.chip:hover{border-color:var(--hud-halo)}
+#p_wire{overflow:hidden}
+#ww_log{overflow:hidden}
+.hour{display:flex;align-items:baseline;gap:8px;margin:9px 0 1px;font-size:8px;letter-spacing:var(--hud-track);text-transform:uppercase;color:var(--hud-ink)}
+.hour:first-child{margin-top:0}
+.hour .rule{flex:1;height:1px;background:repeating-linear-gradient(90deg,var(--hud-line) 0 2px,transparent 2px 5px);transform:translateY(-3px)}
+.hour .id{color:var(--hud-mute)}
+.item{display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;padding:5px 0;border-bottom:1px solid var(--hud-line-soft);position:relative}
+.item::before{content:"";position:absolute;left:48px;top:0;bottom:0;width:1px;background:var(--hud-line-soft)}
+.item .when{font-size:9.5px;color:var(--hud-halo);text-align:right;padding-top:1px}
+.item .when .ago{display:block;color:var(--hud-mute);font-size:7.5px;margin-top:1px;letter-spacing:.06em}
+.item .src{display:inline-block;font-size:7.5px;letter-spacing:var(--hud-track);text-transform:uppercase;color:var(--hud-mute);border:1px solid var(--hud-line);padding:0 5px;margin-bottom:2px}
+.item.fresh .src{border-color:var(--hud-halo-dim);color:var(--hud-halo)}
+.item h3{margin:0;font:500 11.5px/1.3 var(--hud-face);letter-spacing:.005em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.item p{margin:1px 0 0;color:var(--hud-mute);font-size:8.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ww_empty{color:var(--hud-mute);font-size:9px;letter-spacing:.08em;text-transform:uppercase;padding:40px 0;text-align:center}
+#ww_gwrap{position:relative;height:176px}
+#ww_gwrap hud-globe{position:absolute;left:0;top:0;width:100%;height:176px;max-height:none;aspect-ratio:auto}
+.cap{font-size:7.5px;letter-spacing:var(--hud-track);text-transform:uppercase;color:var(--hud-mute);margin-top:4px;text-align:center}
+#ww_src{display:grid;grid-template-columns:1fr;gap:3px}
+#ww_src hud-status{justify-content:flex-start;min-width:0;letter-spacing:.04em;padding:3px 5px}
+#ww_src hud-status span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bay5 hud-status.blink:not([state="crit"]) .led{animation:none}   /* only a failing light blinks */
+#bay5 hud-readout .d{display:none}                                   /* a count has no meaningful per-sample delta here */
+@media (prefers-reduced-motion:reduce){.tape .row{animation:none}}
+#cw_comp{display:grid;justify-items:center;gap:6px}
+#cw_comp hud-status,#cw_tiles hud-status{letter-spacing:.06em;padding:3px 6px;min-width:0}
+#cw_trend{position:relative}
+#cw_trend svg{display:block;width:100%;height:78px;background:var(--hud-plate);border:1px solid var(--hud-line-soft)}
+#cw_trend .ax{display:flex;justify-content:space-between;font-size:7.5px;letter-spacing:var(--hud-track);color:var(--hud-mute);margin-top:4px;text-transform:uppercase}
+#cw_trend .rl{position:absolute;right:4px;height:78px;pointer-events:none;font-size:7px;letter-spacing:var(--hud-track);transform:translateY(-110%);height:auto}
+#cw_counts{display:grid;gap:5px}
+#cw_counts hud-meter path.hud-stroke{display:none}
+#cw_tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:1fr 1fr;gap:8px;min-height:0}
+hud-panel.tile{padding:11px 10px 8px;border-left:2px solid var(--hud-line);display:grid;grid-template-columns:minmax(0,1fr);gap:5px;align-content:start}   /* one shrinkable column: the nowrap title bar must not set the tile's width */
+hud-panel.tile>.hud-panel-bar{margin-bottom:3px}
+hud-panel.tile[data-st="ok"]{border-left-color:var(--hud-halo-dim)}hud-panel.tile[data-st="warn"]{border-left-color:var(--hud-warn)}hud-panel.tile[data-st="crit"]{border-left-color:var(--hud-crit)}
+hud-panel.tile hud-status{justify-self:start}
+hud-panel.tile .th{font-size:7.5px;letter-spacing:.08em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+hud-panel.tile hud-readout .d{color:var(--hud-mute)}
+
+/* drill-down: anything carrying data-d opens a detail sheet. The sheet sits outside the scaled stage and is sized in em from one font-size set in script. */
+[data-d]{cursor:pointer}
+#stage [data-d]:not(hud-panel):hover{outline:1px solid var(--hud-halo-dim);outline-offset:1px}
+#stage [data-d]:focus-visible,#dr [data-d]:focus-visible,#dr button:focus-visible{outline:1px solid var(--hud-halo);outline-offset:1px}
+hud-panel[data-d]>.hud-panel-bar:hover .id,hud-panel[data-d]>.hud-panel-bar:hover span:first-child{color:var(--hud-halo)}
+hud-panel[data-d]>.hud-panel-bar .id::after{content:" ▸";color:var(--hud-halo-dim)}
+hud-globe{cursor:grab}
+#mapwrap{cursor:crosshair}
+.ov [data-d]{pointer-events:auto}
+#dr{position:fixed;inset:0;z-index:20;background:rgba(11,9,16,.74)}
+#dr[hidden]{display:none}
+#drbox{position:absolute;display:flex;flex-direction:column;width:min(68em,94vw);max-height:92vh;background:var(--hud-plate);border:1px solid var(--hud-halo-dim);
+  font:400 10px/1.5 var(--hud-mono);font-variant-numeric:tabular-nums;color:var(--hud-ink);box-shadow:0 0 0 1px var(--hud-void),0 1.5em 5em rgba(0,0,0,.6)}
+#drbox .drh{display:flex;align-items:center;gap:1em;padding:.9em 1.2em;border-bottom:1px solid var(--hud-line);flex:none}
+#drbox .drh h2{margin:0;font:600 1.7em/1.15 var(--hud-face);letter-spacing:.08em;text-transform:uppercase;min-width:0;overflow-wrap:anywhere}
+#drbox .drh .tg{margin-left:auto;font-size:.9em;letter-spacing:var(--hud-track);text-transform:uppercase;color:var(--hud-mute);text-align:right}
+#drbox button{font:500 1em var(--hud-mono);letter-spacing:var(--hud-track);text-transform:uppercase;color:var(--hud-ink);background:var(--hud-panel);border:1px solid var(--hud-line);padding:.5em .8em;cursor:pointer;white-space:nowrap;flex:none}
+#drbox button:hover{color:var(--hud-halo);border-color:var(--hud-halo-dim)}
+#drb{padding:1em 1.2em 1.2em;overflow:auto;font-size:1.15em;min-height:6em}
+#drb h3{margin:1.3em 0 .5em;font:500 .8em var(--hud-mono);letter-spacing:var(--hud-track);text-transform:uppercase;color:var(--hud-halo)}
+#drb h3:first-child{margin-top:0}
+#drb p{margin:.5em 0;max-width:70ch;line-height:1.55;color:var(--hud-ink)}
+#drb p.m{color:var(--hud-mute)}
+#drb .kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(11em,1fr));gap:.9em 1.4em}
+#drb .kv span{display:block;font-size:.72em;letter-spacing:var(--hud-track);text-transform:uppercase;color:var(--hud-mute)}
+#drb .kv b{display:block;font:500 1.35em/1.25 var(--hud-face);overflow-wrap:anywhere}
+#drb table{width:100%;border-collapse:collapse}
+#drb th{font:400 .72em var(--hud-mono);letter-spacing:var(--hud-track);text-transform:uppercase;color:var(--hud-mute);text-align:left;padding:.3em .8em .5em 0;border-bottom:1px solid var(--hud-line);white-space:nowrap}
+#drb td{padding:.42em .8em .42em 0;border-bottom:1px solid var(--hud-line-soft);vertical-align:baseline}
+#drb th.r,#drb td.r{text-align:right}
+#drb td.n{white-space:nowrap}
+#drb tr[data-d]:hover td{background:var(--hud-panel);color:var(--hud-halo)}
+#drb tr[data-d] td:last-child{white-space:nowrap}
+#drb tr[data-d] td:last-child::after{content:" ▸";color:var(--hud-halo-dim)}
+#drb .ch{margin:.4em 0 .2em}
+#drb .ch svg{display:block;width:100%;height:9em;background:var(--hud-panel);border:1px solid var(--hud-line-soft)}
+#drb .ax{display:flex;justify-content:space-between;gap:1em;font-size:.72em;letter-spacing:.08em;text-transform:uppercase;color:var(--hud-mute);margin-top:.35em}
+#drb .bars{display:flex;align-items:flex-end;gap:2px;height:9em;padding:2px;background:var(--hud-panel);border:1px solid var(--hud-line-soft)}
+#drb .bars i{flex:1;min-height:2px;background:var(--hud-halo)}
+#drb .bars i.warn{background:var(--hud-warn)}#drb .bars i.crit{background:var(--hud-crit)}
+#drb .go{display:flex;flex-wrap:wrap;gap:.6em;margin-top:.4em}
+#drb .go span{border:1px solid var(--hud-line);padding:.35em .7em;font-size:.8em;letter-spacing:.1em;text-transform:uppercase}
+#drb .go span:hover{color:var(--hud-halo);border-color:var(--hud-halo-dim)}
+#drb a.ext{color:var(--hud-halo);border-bottom:1px solid var(--hud-halo-dim)}
+#drb .tag{font-size:.7em}
+#drf{flex:none;padding:.7em 1.2em;border-top:1px solid var(--hud-line);font-size:.85em;letter-spacing:.06em;color:var(--hud-mute);display:flex;flex-wrap:wrap;gap:.4em 1.6em}
+#drf a{color:var(--hud-ink);border-bottom:1px solid var(--hud-line)}
+#drf a:hover{color:var(--hud-halo)}
+#drf[hidden]{display:none}
+</style>
+</head>
+<body>
+<div id="vp"><div id="sizer"><div id="stage">
+
+<header id="head">
+  <div class="brand" data-d="about"><b>GHOSTLINE<i>//GLOBAL OVERWATCH</i></b><span>Demo · street-level signals, market stress + news wire deck · built on ORBIT / HUD-KIT · every reading is a real public feed</span></div>
+  <div id="link" data-d="uplink"><div class="st" id="linkst">BOOTING</div><div class="ex" id="linkex"></div></div>
+  <div class="clocks" id="clocks" data-d="chrono"></div>
+</header>
+
+<!-- BAY 1 · THE NET -->
+<section class="bay" style="grid-template-rows:194px 356px">
+  <div class="split" style="grid-template-columns:430px 1fr">
+    <hud-panel label="EXPLOITED IN THE WILD" tag="CISA KEV" id="p_kev" data-d="kevs"><div id="kev" class="lst kev"></div></hud-panel>
+    <hud-panel label="DARKNET + CHAIN" tag="TOR · MEMPOOL" data-d="dark">
+      <hud-readout data-d="tor" id="r_relays" label="TOR RELAYS RUNNING" max="20000"></hud-readout>
+      <hud-readout data-d="tor" id="r_bridges" label="TOR BRIDGES" max="5000"></hud-readout>
+      <hud-readout data-d="chain" id="r_height" label="BTC BLOCK HEIGHT" max="2000000"></hud-readout>
+      <hud-meter data-d="fee" id="m_fee" label="NEXT-BLOCK FEE" unit="SAT/VB" max="100" warn="0.5" crit="0.8" style="margin-top:8px"></hud-meter>
+    </hud-panel>
+  </div>
+  <div class="split" style="grid-template-columns:400px 1fr">
+    <hud-panel label="HACKER ACTIVITY GLOBE" tag="SANS DSHIELD" id="p_globe" data-d="globe">
+      <div id="globewrap"><hud-globe id="globe" label="Hacker activity globe" tilt="18" spin="4" cx="0.6" cy="0.5" r="0.37" density="2.5" labels="4"></hud-globe>
+        <div class="ov" style="left:0;top:0"><div class="k" data-d="globe">Top source countries</div><div id="g_cc"></div></div>
+        <div class="ov" style="left:0;bottom:0"><div class="k" data-d="ports">Most-probed ports</div><div id="g_ports"></div></div>
+        <div class="ov" style="right:0;top:0;text-align:right"><div class="k" data-d="infocon">SANS Infocon</div><div id="g_info" class="num" data-d="infocon">--</div></div>
+        <div class="ov k" style="right:0;bottom:0;text-align:right">Spike = attacks reported<br>IP location approximate<br><span class="h-run">Drag to turn · tap to hold<br>Lists + title open detail</span><span class="h-hold halo">Holding · tap to resume</span></div>
+      </div>
+    </hud-panel>
+    <div class="bay" style="grid-template-rows:216px 132px">
+      <hud-panel label="CORP ICE STATUS" tag="10 STATUS PAGES" data-d="corps">
+        <div id="corp"></div>
+        <hud-meter data-d="corps" id="m_corp" label="CORPS IMPAIRED" unit="/ 10" max="10" warn="0.2" crit="0.5" style="--hud-mark-max:30px;margin-top:8px"></hud-meter>
+      </hud-panel>
+      <hud-panel label="NET OUTAGES" tag="IODA · 24H" id="p_out" data-d="outs"><div id="out" class="lst out"></div></hud-panel>
+    </div>
+  </div>
+</section>
+
+<!-- BAY 2 · THE WORLD -->
+<section class="bay" style="grid-template-rows:410px 140px">
+  <hud-panel label="GLOBAL EVENT SURFACE" tag="USGS · NASA EONET · ISS · OPENSKY · TAP A MARK" data-d="map">
+    <div id="mapwrap"><canvas id="mapA" width="2325" height="898"></canvas><canvas id="mapB" width="2325" height="898"></canvas>
+      <div class="legend"><span data-d="quakes"><i style="background:var(--hud-crit);border-radius:50%"></i>Quake M2.5+</span><span data-d="eos:wildfires"><i style="background:var(--hud-warn)"></i>Wildfire</span><span data-d="eos:other"><i style="background:var(--hud-ink)"></i>Storm / volcano / other</span><span data-d="iss"><i style="background:var(--hud-halo);border-radius:50%"></i>ISS + subsolar point</span><span id="airleg" data-d="air"></span></div>
+    </div>
+  </hud-panel>
+  <div class="split" style="grid-template-columns:560px 1fr">
+    <hud-panel label="EVENT STREAM" tag="ALL FEEDS MERGED · UTC" data-d="events"><hud-log id="log" rows="6" paused></hud-log></hud-panel>
+    <hud-panel label="HEAT INDEX" tag="HOME-BREW COMPOSITE" data-d="heat">
+      <div class="heat"><hud-load-ring data-d="heat" id="ring" label="HEAT" warn="0.5" crit="0.75" style="--hud-mark-max:88px"></hud-load-ring><div id="parts"></div></div>
+    </hud-panel>
+  </div>
+</section>
+
+<!-- BAY 3 · SKY AND GROUND -->
+<section class="bay" style="grid-template-rows:176px 170px 196px">
+  <div class="split" style="grid-template-columns:250px 1fr">
+    <hud-panel label="GEOMAGNETIC KP" tag="NOAA SWPC" data-d="kp">
+      <hud-dial id="d_kp" label="PLANETARY KP NOW" max="9" warn="0.556" crit="0.778" style="--hud-mark-max:84px"></hud-dial>
+      <hud-bars id="b_kp" label="LAST 44 × 3H" unit="KP" max="9" capacity="44" style="--hud-mark-max:50px"></hud-bars>
+    </hud-panel>
+    <hud-panel label="SOLAR WEATHER" tag="NOAA SWPC" id="p_sw" data-d="solar">
+      <div class="g" style="grid-template-columns:120px 1fr">
+        <hud-arc data-d="wind" id="a_wind" label="WIND" unit="KM/S" max="1000" warn="0.6" crit="0.8"></hud-arc>
+        <hud-area data-d="wind" id="ar_wind" label="WIND 24H" unit="KM/S" max="1000" style="--hud-mark-max:70px"></hud-area>
+      </div>
+      <div class="g" style="grid-template-columns:repeat(3,1fr);margin-top:4px">
+        <hud-meter data-d="scale:R" id="m_R" label="R RADIO BLACKOUT" unit="/ 5" max="5" warn="0.4" crit="0.8"></hud-meter>
+        <hud-meter data-d="scale:S" id="m_S" label="S RADIATION" unit="/ 5" max="5" warn="0.4" crit="0.8"></hud-meter>
+        <hud-meter data-d="scale:G" id="m_G" label="G GEOMAG STORM" unit="/ 5" max="5" warn="0.4" crit="0.8"></hud-meter>
+      </div>
+      <div class="g" style="grid-template-columns:1fr 1fr">
+        <hud-readout data-d="mag" id="r_bt" label="IMF BT" unit="NT" max="50"></hud-readout>
+        <hud-readout data-d="flare" id="r_flare" label="M-FLARE 24H" unit="%" max="100"></hud-readout>
+      </div>
+    </hud-panel>
+  </div>
+  <div class="split" style="grid-template-columns:350px 1fr">
+    <hud-panel label="SEISMIC WIRE" tag="USGS" id="p_q" data-d="quakes">
+      <hud-sparkline id="s_quake" label="LATEST" unit="M" max="9" warn="0.556" crit="0.667" style="--hud-mark-max:46px"></hud-sparkline>
+      <div id="quakes" class="lst qk"></div>
+    </hud-panel>
+    <hud-panel label="ORBITAL" tag="ISS · LAUNCH LIBRARY · NEOWS" data-d="orbital">
+      <div id="issline" class="k" data-d="iss"></div>
+      <div class="g" style="grid-template-columns:4fr 5fr">
+        <hud-readout data-d="iss" id="r_alt" label="ALT" unit="KM" max="500"></hud-readout>
+        <hud-readout data-d="iss" id="r_vel" label="VEL" unit="KM/H" max="30000"></hud-readout>
+      </div>
+      <div id="orb" class="lst ln2"></div>
+    </hud-panel>
+  </div>
+  <div class="split" style="grid-template-columns:430px 1fr">
+    <hud-panel label="GLOBAL CONFLICT" tag="GDELT · 24H" id="p_conf" data-d="conflict">
+      <div id="cwrap"><hud-globe id="cglobe" label="Armed conflict reported in the news, last 24 hours" tilt="22" spin="3" cx="0.58" cy="0.52" r="0.44" density="2.5" labels="3"></hud-globe>
+        <div class="ov" style="left:0;top:0"><div class="k" data-d="conflict">Top hotspots · reports</div><div id="c_top"></div></div>
+        <div class="ov" style="left:0;bottom:0" data-d="conflict"><div id="c_sum"><span class="k">AWAITING SNAPSHOT</span></div></div>
+      </div></hud-panel>
+    <hud-panel label="HAZARD BOARD" tag="NWS · NASA EONET" data-d="haz">
+      <div id="haz" data-d="nws"></div>
+      <hud-meter data-d="nws" id="m_nws" label="US LAND ALERTS" unit="ACTIVE" max="500" warn="0.5" crit="0.8" style="--hud-mark-max:40px"></hud-meter>
+      <div id="eo" class="chips" style="margin:8px 0 0"></div>
+    </hud-panel>
+  </div>
+</section>
+
+<!-- BAY 4 · THE MARKET (Crash Watch) -->
+<section class="bay" id="bay4" style="grid-template-rows:144px minmax(0,1fr)">
+  <div class="grp">CRASH WATCH <i>// U.S. EQUITY STRESS</i></div>
+  <div class="split" style="grid-template-columns:190px 1fr 200px">
+    <hud-panel label="COMPOSITE" tag="AVG" id="p_cwcomp" data-d="crash"><div id="cw_comp"></div></hud-panel>
+    <hud-panel label="COMPOSITE STRESS TREND" tag="ALL READING DATES" id="p_cwtrend" data-d="crash"><div id="cw_trend"></div></hud-panel>
+    <hud-panel label="BY STATE" tag="COUNT" data-d="crash"><div id="cw_counts"></div></hud-panel>
+  </div>
+  <div id="cw_tiles"></div>
+</section>
+
+<!-- BAY 5 · WORLD WIRE (after wire2.html) -->
+<section class="bay" id="bay5" style="grid-template-rows:20px 22px minmax(0,1fr)">
+  <div class="grp">WORLD WIRE <i>// LIVE · CHRONOLOGICAL · NO ALGORITHM</i></div>
+  <div id="ww_top">
+    <div class="tape" aria-hidden="true" data-d="wire"><div class="row" id="ww_tape">Awaiting wire…</div></div>
+    <hud-status id="ww_link" data-d="feed:wire" label="LINK" meta="AWAITING" state="warn"></hud-status>
+    <hud-status id="ww_mode" data-d="feed:wire" label="HOURLY" meta="SNAPSHOT SYNC" state="ok"></hud-status>
+  </div>
+  <div id="ww_ctl">
+    <input id="ww_q" type="search" placeholder="filter headlines…" aria-label="Filter headlines">
+    <div id="ww_chips" role="group" aria-label="Toggle sources"></div>
+  </div>
+  <div class="split" style="grid-template-columns:minmax(0,1fr) 212px 212px">
+    <hud-panel label="WIRE LOG" tag="AWAITING WIRE" id="p_wire" data-d="wire"><div id="ww_log"></div></hud-panel>
+    <div class="bay" style="grid-template-rows:auto minmax(0,1fr)">
+      <hud-panel label="WIRE RATE" tag="ALL SOURCES" id="p_wrate" data-d="wrate">
+        <hud-arc id="ww_arc" data-d="wrate" label="HEADLINES" unit="60 MIN" max="100" warn="1.01" crit="1.01" style="--hud-mark-max:92px"></hud-arc>
+        <hud-bars id="ww_bars" data-d="wrate" label="INGEST · 5 MIN BINS · 3H40" unit="/5M" max="10" capacity="44" style="--hud-mark-max:58px;margin-top:4px"></hud-bars>
+      </hud-panel>
+      <hud-panel label="SOURCES" tag="ITEMS / 24H" id="p_wsrc" data-d="wsrc"><div id="ww_src" aria-label="Source status"></div></hud-panel>
+    </div>
+    <div class="bay" style="grid-template-rows:auto minmax(0,1fr)">
+      <hud-panel label="ORIGIN" tag="PUBLISHER DESKS · 60 MIN" id="p_worigin" data-d="worigin">
+        <div id="ww_gwrap"><hud-globe id="ww_globe" label="Publisher desks by last-hour volume" tilt="18" spin="3" labels="5" r="0.4"></hud-globe></div>
+        <div class="cap">Drag to turn · tap to hold</div>
+      </hud-panel>
+      <hud-panel label="SYNC" tag="HOURLY SNAPSHOT" id="p_wsync" data-d="feed:wire">
+        <hud-readout id="ww_rf" label="FEEDS OK" unit="/ –" max="1000"></hud-readout>
+        <hud-readout id="ww_r24" label="ITEMS · 24H" unit="HDL" max="1000000"></hud-readout>
+        <hud-readout id="ww_rh" label="ON THE WIRE" unit="HDL" max="1000000"></hud-readout>
+        <hud-readout id="ww_ra" label="READ" unit="MIN AGO" max="100000"></hud-readout>
+        <hud-meter id="ww_sync" label="NEXT SYNC" unit="MIN" max="60" warn="1.01" crit="1.01" style="margin-top:6px;--hud-mark-max:30px"></hud-meter>
+      </hud-panel>
+    </div>
+  </div>
+</section>
+
+<!-- BAY 6 · LOLA -->
+<section class="bay" id="bay6" style="grid-template-rows:22px 300px minmax(0,1fr)">
+  <div class="grp">LOLA <i>// PERCEPTION · WORLD MODEL · SELF-IMPROVEMENT</i></div>
+  <div id="k_top">
+    <div class="k" id="k_src">LOLA STATUS API · AWAITING</div>
+    <hud-status id="k_link" label="LINK" meta="AWAITING" state="warn"></hud-status>
+    <hud-status id="k_overall" label="STATE" meta="--" state="warn"></hud-status>
+    <hud-status id="k_integ" label="INTEGRITY" meta="--" state="warn"></hud-status>
+  </div>
+  <div class="split" style="grid-template-columns:400px 1fr">
+    <hud-panel label="OPTIC FEED" tag="LOCAL CAMERA" id="p_koptic">
+      <div id="k_optic"><img id="k_frame" alt="" hidden><div class="k_nosig">NO OPTIC SIGNAL</div><div id="k_scene" class="k"></div></div>
+    </hud-panel>
+    <div class="bay" style="grid-template-rows:140px minmax(0,1fr)">
+      <hud-panel label="AUDIO" tag="LOCAL MICROPHONE" id="p_kaudio">
+        <hud-meter id="k_db" label="LEVEL" unit="DB ABOVE -70" max="70" warn="0.6" crit="0.85"></hud-meter>
+        <div class="g" style="grid-template-columns:1fr 1fr;margin-top:6px">
+          <hud-status id="k_voice" label="VOICE" meta="--" state="ok"></hud-status>
+          <hud-readout id="k_zcr" label="ZCR" unit="%" max="100"></hud-readout>
+        </div>
+      </hud-panel>
+      <hud-panel label="WORLD MODEL" tag="PREDICTION ERROR · SURPRISE" id="p_kwm">
+        <hud-sparkline id="k_perr" label="SURPRISE" unit="ERR" max="1" warn="0.5" crit="0.8" style="--hud-mark-max:46px"></hud-sparkline>
+        <div id="k_surp" class="lst"></div>
+      </hud-panel>
+    </div>
+  </div>
+  <div class="split" style="grid-template-columns:250px 1fr 1fr">
+    <hud-panel label="WORLD STATE" tag="FACTS" id="p_kfacts"><div id="k_facts" class="lst"></div></hud-panel>
+    <hud-panel label="CORE" tag="GATED SELF-IMPROVEMENT" id="p_kcore">
+      <div class="g" style="grid-template-columns:1fr 1fr 1fr">
+        <hud-readout id="k_gen" label="GENERATION" max="1000"></hud-readout>
+        <hud-readout id="k_acc" label="ACCEPTED" max="1000"></hud-readout>
+        <hud-readout id="k_rej" label="REJECTED" max="1000"></hud-readout>
+      </div>
+      <hud-sparkline id="k_anchor" label="ANCHOR ACCURACY" unit="%" max="100" style="--hud-mark-max:40px;margin-top:4px"></hud-sparkline>
+      <div id="k_dec" class="lst"></div>
+    </hud-panel>
+    <hud-panel label="OBSERVER" tag="WORLD + SELF ALERTS" id="p_kalerts"><div id="k_alerts" class="lst"></div></hud-panel>
+  </div>
+</section>
+
+<!-- BAY 7 · LOLA MIND -->
+<section class="bay" id="bay7" style="grid-template-rows:22px 168px 166px minmax(0,1fr)">
+  <div class="grp">LOLA MIND <i>// WORKSPACE · ATTENTION · SELF · FUNCTIONAL, NOT A CLAIM OF EXPERIENCE</i></div>
+  <div id="m_top">
+    <div class="k" id="m_src">GLOBAL WORKSPACE · AWAITING</div>
+    <hud-status id="m_link" label="MIND" meta="AWAITING" state="warn"></hud-status>
+    <hud-status id="m_conf" label="CALIBRATION" meta="--" state="warn"></hud-status>
+  </div>
+  <div class="split" style="grid-template-columns:minmax(0,1fr) 300px">
+    <hud-panel label="GLOBAL WORKSPACE" tag="CAPACITY 3 · BROADCAST TO ALL" id="p_mws"><div id="m_ws" class="lst"></div></hud-panel>
+    <hud-panel label="ATTENTION SCHEMA" tag="MODEL OF ITS OWN ATTENTION" id="p_matt">
+      <div id="m_att" class="lst"></div>
+      <hud-readout id="m_attacc" label="PREDICTS OWN FOCUS" unit="%" max="100" style="margin-top:4px"></hud-readout>
+    </hud-panel>
+  </div>
+  <div class="split" style="grid-template-columns:minmax(0,1fr) 300px">
+    <hud-panel label="FIRST-PERSON REPORT" tag="GENERATED FROM FUNCTIONAL STATE" id="p_mrep"><div id="m_report">AWAITING MIND</div></hud-panel>
+    <hud-panel label="DRIVES + GOALS" tag="CURIOSITY = LEARNING PROGRESS" id="p_mgoal">
+      <div class="g" style="grid-template-columns:1fr 1fr 1fr">
+        <hud-meter id="m_dcur" label="CURIOSITY" max="1" warn="1.01" crit="1.01"></hud-meter>
+        <hud-meter id="m_dhom" label="HOMEOSTASIS" max="1" warn="0.4" crit="0.8"></hud-meter>
+        <hud-meter id="m_dself" label="SELF-KNOWLEDGE" max="1" warn="1.01" crit="1.01"></hud-meter>
+      </div>
+      <div id="m_goals" class="lst" style="margin-top:4px"></div>
+    </hud-panel>
+  </div>
+  <div class="split" style="grid-template-columns:250px minmax(0,1fr) 250px">
+    <hud-panel label="SELF / WORLD" tag="WHAT MY ACTIONS DO" id="p_mself">
+      <hud-meter id="m_pself" label="P(SOUND | I ACT)" unit="%" max="100" warn="1.01" crit="1.01"></hud-meter>
+      <hud-meter id="m_pworld" label="P(SOUND | IDLE)" unit="%" max="100" warn="1.01" crit="1.01" style="margin-top:4px"></hud-meter>
+      <div id="m_who" class="k" style="margin-top:6px"></div>
+    </hud-panel>
+    <hud-panel label="ACTIONS + GATED LEARNING" tag="WORLD MODEL CHANGES ONLY IF HELD-OUT ERROR FALLS" id="p_macts"><div id="m_acts" class="lst"></div></hud-panel>
+    <hud-panel label="INDICATORS" tag="BUTLIN ET AL." id="p_mind"><div id="m_ind"></div></hud-panel>
+  </div>
+</section>
+
+<!-- BAY 8 · LOLA GROWTH -->
+<section class="bay" id="bay8" style="grid-template-rows:22px 168px 166px minmax(0,1fr)">
+  <div class="grp">LOLA GROWTH <i>// LONG-TERM GOALS · EXPERIENCE · STAGES · CONVERSATION</i></div>
+  <div id="g_top">
+    <div class="k" id="g_src">CHARTER · AWAITING</div>
+    <hud-status id="g_stage" label="STAGE" meta="--" state="warn"></hud-status>
+    <hud-status id="g_ledger" label="GROWTH LEDGER" meta="--" state="warn"></hud-status>
+  </div>
+  <div class="split" style="grid-template-columns:minmax(0,1fr) 300px">
+    <hud-panel label="LONG-TERM GOALS" tag="SET BY A PERSON · LOLA CANNOT CHANGE THEM" id="p_ggoals"><div id="g_goals" class="lst"></div></hud-panel>
+    <hud-panel label="DEVELOPMENT" tag="EACH STAGE BACKED BY EVIDENCE" id="p_gstages"><div id="g_stages" class="lst"></div></hud-panel>
+  </div>
+  <div class="split" style="grid-template-columns:minmax(0,1fr) 300px">
+    <hud-panel label="AUTOBIOGRAPHY" tag="GENERATED FROM MEMORY" id="p_gbio"><div id="g_bio">AWAITING</div></hud-panel>
+    <hud-panel label="LESSONS" tag="CARRIED ACROSS RESTARTS" id="p_gles"><div id="g_lessons" class="lst"></div></hud-panel>
+  </div>
+  <div class="split" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
+    <hud-panel label="EXPERIENCES" tag="CONSOLIDATED FROM THE STREAM" id="p_gexp"><div id="g_exp" class="lst"></div></hud-panel>
+    <hud-panel label="CONVERSATION" tag="ASK AT 127.0.0.1:8078" id="p_gconv"><div id="g_conv" class="lst"></div></hud-panel>
+  </div>
+</section>
+
+
+<footer id="foot"></footer>
+</div></div></div>
+<button id="modebtn" type="button">PAN</button>
+<div id="dr" hidden><div id="drbox" role="dialog" aria-modal="true" aria-labelledby="drt"><div class="drh"><button type="button" id="drback">◂ Back</button><h2 id="drt"></h2><span class="tg" id="drtag"></span><button type="button" id="drx">Close ✕</button></div><div id="drb"></div><div id="drf"></div></div></div>
+
+<script src="hud-kit.js"></script>
+<script src="snapshot.js"></script>
+<script src="crash.js"></script>
+<script>
+//<FEEDS>
+const CORPS=[['Cloudflare','www.cloudflarestatus.com'],['GitHub','www.githubstatus.com'],['OpenAI','status.openai.com'],['Discord','discordstatus.com'],['Reddit','www.redditstatus.com'],['Dropbox','status.dropbox.com'],['DigitalOcean','status.digitalocean.com'],['Twilio','status.twilio.com'],['npm','status.npmjs.org'],['Atlassian','status.atlassian.com']];
+const parseCE=(html,day)=>{const out=[];let cat='';const re=/<p>\s*<b>([^<]+)<\/b>|<li>((?:(?!<li>|<ul>|<\/li>)[\s\S])*)<\/li>/g;let m;
+  const txt=h=>h.replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#0?39;|&apos;/g,"'").replace(/&nbsp;|&#160;/g,' ').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/\s+/g,' ').trim();
+  while((m=re.exec(html))){if(m[1]){cat=txt(m[1]);continue}const t=txt(m[2]).replace(/\s*(\([^()]*\)\s*)+$/,'').trim();if(t.length>30)out.push({cat,t:t.length>240?t.slice(0,239)+'…':t,day})}return out};
+const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const utc=s=>Date.parse(/Z$|[+-]\d\d:?\d\d$/.test(s)?s:s.replace(' ','T')+'Z');
+const clip=(s,n)=>{s=String(s==null?'':s).replace(/\s+/g,' ').trim();return s.length>n?s.slice(0,n-1)+'…':s};
+const FEEDS=[
+ {id:'quakes',name:'USGS',every:60,url:'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson',
+  parse:j=>j.features.map(f=>({m:f.properties.mag,place:f.properties.place||'unknown',t:f.properties.time,lon:f.geometry.coordinates[0],lat:f.geometry.coordinates[1],depth:f.geometry.coordinates[2],id:f.id,mt:f.properties.magType,felt:f.properties.felt||0,tsu:f.properties.tsunami?1:0,alert:f.properties.alert||'',sig:f.properties.sig,type:f.properties.type})).filter(q=>q.m!=null).sort((a,b)=>b.t-a.t).slice(0,150)},
+ {id:'kp',group:'noaa',name:'NOAA Kp',every:900,url:'https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json',
+  parse:j=>j.slice(-44).map(r=>({t:utc(r.time_tag),kp:+r.Kp}))},
+ {id:'scales',group:'noaa',name:'Scales',every:300,url:'https://services.swpc.noaa.gov/products/noaa-scales.json',
+  parse:j=>({R:+j[0].R.Scale||0,S:+j[0].S.Scale||0,G:+j[0].G.Scale||0,flare:+(j[1]&&j[1].R.MinorProb)||0,xflare:+(j[1]&&j[1].R.MajorProb)||0,
+   fc:[1,2,3].map(k=>j[k]).filter(Boolean).map(x=>({d:x.DateStamp,rm:+x.R.MinorProb||0,rx:+x.R.MajorProb||0,sp:+x.S.Prob||0,g:+x.G.Scale||0}))})},
+ {id:'wind',group:'noaa',name:'Wind',every:120,url:'https://services.swpc.noaa.gov/products/summary/solar-wind-speed.json',
+  parse:j=>({speed:+j[0].proton_speed})},
+ {id:'plasma',group:'noaa',name:'Wind 24h',every:1800,url:'https://services.swpc.noaa.gov/json/rtsw/rtsw_wind_1m.json',
+  parse:j=>{const a=j.filter(r=>r.active&&r.proton_speed>0).map(r=>[utc(r.time_tag),+r.proton_speed]).sort((x,y)=>x[0]-y[0]);if(!a.length)return null;const v=a.filter(r=>r[0]>=a[a.length-1][0]-864e5).map(r=>r[1]),k=Math.max(1,Math.floor(v.length/64)),o=[];for(let i=v.length-1;i>=0&&o.length<64;i-=k)o.unshift(Math.round(v[i]));return o}},
+ {id:'mag',group:'noaa',name:'IMF',every:120,url:'https://services.swpc.noaa.gov/products/summary/solar-wind-mag-field.json',
+  parse:j=>({bt:+j[0].bt,bz:+j[0].bz_gsm})},
+ {id:'iss',name:'ISS',every:10,url:'https://api.wheretheiss.at/v1/satellites/25544',
+  parse:j=>({lat:j.latitude,lon:j.longitude,alt:j.altitude,vel:j.velocity,vis:j.visibility,fp:j.footprint})},
+ {id:'eonet',name:'EONET',every:1800,url:'https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=60',
+  parse:j=>j.events.map(e=>{const g=e.geometry[e.geometry.length-1];return g&&g.type==='Point'?{title:e.title,cat:e.categories[0].id,t:utc(g.date),lon:g.coordinates[0],lat:g.coordinates[1],id:e.id,cn:e.categories[0].title,src:e.sources&&e.sources[0]&&e.sources[0].url,sid:e.sources&&e.sources[0]&&e.sources[0].id,mag:g.magnitudeValue,mu:g.magnitudeUnit,n:e.geometry.length,t0:utc(e.geometry[0].date)}:null}).filter(Boolean)},
+ {id:'kev',name:'KEV',every:21600,url:'https://raw.githubusercontent.com/cisagov/kev-data/develop/known_exploited_vulnerabilities.json',
+  parse:j=>{const v=j.vulnerabilities.slice().sort((a,b)=>a.dateAdded<b.dateAdded?1:-1);const cut=new Date(Date.parse(v[0].dateAdded)-6*864e5).toISOString().slice(0,10);
+   return{count:j.count||v.length,ver:j.catalogVersion,wk:v.filter(x=>x.dateAdded>=cut).length,items:v.slice(0,12).map(x=>({cve:x.cveID,vendor:x.vendorProject,product:x.product,name:x.vulnerabilityName,added:x.dateAdded,ransom:x.knownRansomwareCampaignUse==='Known',desc:clip(x.shortDescription,420),act:clip(x.requiredAction,260),due:x.dueDate,cwes:(x.cwes||[]).slice(0,4)}))}}},
+ {id:'fees',group:'chain',name:'mempool',every:60,url:'https://mempool.space/api/v1/fees/recommended',
+  parse:j=>({fast:j.fastestFee,half:j.halfHourFee,hour:j.hourFee,eco:j.economyFee,min:j.minimumFee})},
+ {id:'height',group:'chain',name:'BTC tip',every:60,text:true,url:'https://mempool.space/api/blocks/tip/height',parse:t=>({h:+t})},
+ {id:'mempool',group:'chain',name:'Backlog',every:120,url:'https://mempool.space/api/mempool',parse:j=>({count:j.count,vsize:j.vsize,fee:j.total_fee})},
+ {id:'blocks',group:'chain',name:'Blocks',every:300,url:'https://mempool.space/api/v1/blocks',
+  parse:j=>j.slice(0,6).map(b=>({h:b.height,t:b.timestamp*1000,tx:b.tx_count,size:b.size,pool:b.extras&&b.extras.pool&&b.extras.pool.name,med:b.extras&&b.extras.medianFee}))},
+ /* a status page that is not all-clear also has its open incidents read, for the drill-down */
+ ...CORPS.map(c=>({id:'st_'+c[0],name:c[0],group:'corp',every:180,load:async get=>{const j=await get('https://'+c[1]+'/api/v2/status.json'),o={ind:j.status.indicator,desc:j.status.description,upd:j.page&&utc(j.page.updated_at)};
+   if(o.ind!=='none')try{const u=await get('https://'+c[1]+'/api/v2/incidents/unresolved.json');
+     o.inc=u.incidents.slice(0,4).map(i=>({name:clip(i.name,160),status:i.status,impact:i.impact,started:utc(i.started_at||i.created_at),updated:utc(i.updated_at),link:i.shortlink,body:clip(i.incident_updates&&i.incident_updates[0]&&i.incident_updates[0].body,380),comps:(i.components||[]).slice(0,6).map(x=>clip(x.name,40))}))}catch(e){}
+   return o}})),
+ {id:'nws',name:'NWS',every:300,url:'https://api.weather.gov/alerts/active/count',
+  parse:j=>{const a=Object.entries(j.areas||{}).sort((a,b)=>b[1]-a[1]);return{total:j.total,land:j.land,marine:j.marine,top:a.slice(0,4),areas:a.slice(0,30),regions:Object.entries(j.regions||{}).sort((a,b)=>b[1]-a[1])}}},
+ /* Net outages: IODA (Georgia Tech) country-level outage events for the last 24 h, and its alerts for the last 14 days, which give the size of each drop.
+    An event is "on" when it runs to the end of the window. A country's lead event is its largest ongoing one, else its most recently ended one. */
+ {id:'outage',name:'IODA',every:1800,load:async get=>{const u=Math.floor(Date.now()/1000),B='https://api.ioda.inetintel.cc.gatech.edu/v2/outages/',q=d=>'?from='+(u-d*86400)+'&until='+u+'&entityType=country&limit=';
+   const ev=(await get(B+'events'+q(1)+'400')).data,al=(await get(B+'alerts'+q(14)+'6000')).data;if(!Array.isArray(ev)||!Array.isArray(al))throw new Error('no outage data');
+   const by={};
+   ev.forEach(e=>{const cc=String(e.location||'').split('/')[1],s=+e.start,dur=+e.duration||0;if(!/^[A-Z]{2}$/.test(cc||'')||!isFinite(s))return;const en=s+dur,on=en>=u-1800?1:0;
+     let drop=null,val=null,base=null;
+     al.forEach(a=>{if(a.entity&&a.entity.code===cc&&a.datasource===e.datasource&&a.level!=='normal'&&a.time>=s-900&&a.time<=en+900&&a.historyValue>0){const x=Math.max(0,1-a.value/a.historyValue);if(drop==null||x>drop){drop=x;val=a.value;base=a.historyValue}}});
+     const c=by[cc]||(by[cc]={cc,name:clip(e.location_name||cc,40),ev:[]});c.ev.push({src:String(e.datasource||''),s:s*1000,dur,on,drop:drop==null?null:+drop.toFixed(4),val,base})});
+   const list=Object.values(by).map(c=>{c.ev.sort((a,b)=>b.on-a.on||(b.on?(b.drop||0)-(a.drop||0):(b.s+b.dur*1000)-(a.s+a.dur*1000)));const p=c.ev[0];
+     return{cc:c.cc,name:c.name,on:p.on,src:p.src,s:p.s,dur:p.dur,drop:p.drop,val:p.val,base:p.base,n:c.ev.length,al:al.filter(a=>a.entity&&a.entity.code===c.cc&&a.level!=='normal'&&a.time>=u-86400).length,ev:c.ev.slice(0,6)}});
+   list.sort((a,b)=>b.on-a.on||(b.on?(b.drop||0)-(a.drop||0):(b.s+b.dur*1000)-(a.s+a.dur*1000)));
+   return{at:u*1000,on:list.filter(x=>x.on).length,big:list.filter(x=>x.on&&x.drop>=.15).length,list:list.slice(0,60)}}},
+ {id:'launch',name:'Launches',every:1800,url:'https://ll.thespacedevs.com/2.2.0/launch/upcoming/?limit=6',
+  parse:j=>j.results.map(l=>({name:l.name,net:utc(l.net),provider:l.launch_service_provider&&l.launch_service_provider.name,pad:l.pad&&l.pad.location&&l.pad.location.name,status:l.status&&l.status.abbrev,id:l.id,st:l.status&&l.status.name,rocket:l.rocket&&l.rocket.configuration&&l.rocket.configuration.full_name,mission:l.mission&&l.mission.name,type:l.mission&&l.mission.type,orbit:l.mission&&l.mission.orbit&&l.mission.orbit.name,desc:clip(l.mission&&l.mission.description,460),ws:l.window_start&&utc(l.window_start),we:l.window_end&&utc(l.window_end)}))},
+ {id:'tor',name:'Tor',every:3600,url:'https://onionoo.torproject.org/summary?limit=1&running=true',
+  parse:j=>({relays:(j.relays_truncated||0)+j.relays.length,bridges:(j.bridges_truncated||0)+j.bridges.length})},
+ {id:'neo',name:'NeoWs',every:21600,url:()=>{const d=new Date().toISOString().slice(0,10);return'https://api.nasa.gov/neo/rest/v1/feed?start_date='+d+'&end_date='+d+'&api_key=DEMO_KEY'},
+  parse:j=>{const k=Object.keys(j.near_earth_objects)[0];return j.near_earth_objects[k].map(o=>{const c=o.close_approach_data[0];return{name:o.name,ld:+c.miss_distance.lunar,dia:o.estimated_diameter.meters.estimated_diameter_max,haz:o.is_potentially_hazardous_asteroid,dmin:o.estimated_diameter.meters.estimated_diameter_min,km:+c.miss_distance.kilometers,kps:+c.relative_velocity.kilometers_per_second,t:c.epoch_date_close_approach,h:o.absolute_magnitude_h,url:o.nasa_jpl_url,total:j.element_count}}).sort((a,b)=>a.ld-b.ld).slice(0,8)}},
+ {id:'news',name:'Wiki news',every:900,load:async get=>{let out=[];
+   for(let k=0;k<3&&out.length<18;k++){const d=new Date(Date.now()-k*864e5),pg=d.getUTCFullYear()+'_'+MONTHS[d.getUTCMonth()]+'_'+d.getUTCDate();
+     try{const j=await get('https://en.wikipedia.org/w/api.php?action=parse&page=Portal:Current_events/'+pg+'&prop=text&format=json&formatversion=2&origin=*');if(j&&j.parse)out=out.concat(parseCE(j.parse.text,pg))}catch(e){}}
+   if(!out.length)throw new Error('no news');return out.slice(0,18)}},
+ {id:'ap',name:'AP via Google',every:3600,text:true,snapOnly:true,url:'https://news.google.com/rss/search?q=when:24h+site:apnews.com&hl=en-US&gl=US&ceid=US:en',
+  parse:x=>{const un=h=>h.replace(/<!\[CDATA\[|\]\]>/g,'').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#0?39;|&apos;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/\s+/g,' ').trim(),o=[];
+   x.split('<item>').slice(1).forEach(it=>{const g=k=>{const m=it.match(new RegExp('<'+k+'[^>]*>([\\s\\S]*?)</'+k+'>'));return m?un(m[1]):''};const title=g('title').replace(/\s+-\s+AP News$/,''),t=Date.parse(g('pubDate')),link=g('link');
+     if(title&&isFinite(t)&&title.split(' ').length>=9&&!/\||Results|Scores/.test(title))o.push({title:title.length>200?title.slice(0,199)+'…':title,t,link:/^https:\/\/news\.google\.com\//.test(link)?link:''})});
+   if(!o.length)throw new Error('no items');return o.sort((a,b)=>b.t-a.t).slice(0,9)}},
+ {id:'dshield',name:'DShield',group:'dshield',every:1800,load:async get=>{
+   const src=(await get('https://isc.sans.edu/api/sources/attacks/100?json')).filter(x=>x&&x.ip).slice(0,100),geo={};
+   for(let i=0;i<src.length;i+=50){const g=await get('https://get.geojs.io/v1/ip/geo.json?ip='+src.slice(i,i+50).map(x=>x.ip).join(','));(Array.isArray(g)?g:[g]).forEach(x=>{geo[x.ip]=x})}
+   const loc={},cc={};let n=0;
+   src.forEach(s=>{const g=geo[s.ip];if(!g)return;const la=+g.latitude,lo=+g.longitude;if(!isFinite(la)||!isFinite(lo))return;n++;const c=g.country_code||'??',k=la.toFixed(1)+','+lo.toFixed(1);
+     const L=loc[k]||(loc[k]={lat:+la.toFixed(2),lon:+lo.toFixed(2),cc:c,cn:clip(g.country||'',40),n:0,attacks:0});L.n++;L.attacks+=+s.attacks||0;
+     const C=cc[c]||(cc[c]={cc:c,n:0,attacks:0});C.n++;C.attacks+=+s.attacks||0});
+   if(!n)throw new Error('no geo');
+   return{n,pts:Object.values(loc).sort((a,b)=>b.attacks-a.attacks),top:Object.values(cc).sort((a,b)=>b.attacks-a.attacks).slice(0,5)}}},
+ {id:'ports',name:'Ports',group:'dshield',every:1800,url:'https://isc.sans.edu/api/topports/records/10?json',
+  parse:j=>Object.values(j).filter(x=>x&&x.targetport!=null).slice(0,10).map(x=>({port:+x.targetport,records:+x.records,sources:+x.sources,targets:+x.targets}))},
+ {id:'infocon',name:'Infocon',group:'dshield',every:1800,url:'https://isc.sans.edu/api/infocon?json',parse:j=>({status:String(j.status||'')})},
+ /* World Wire (modelled on the author's separate self-hosted news wire, not included here): nine seed feeds, polled with its rules.
+    Up to 50 entries a feed; entries with no date are skipped; a link already seen from another source is dropped;
+    honest feed-reader user-agent first, one retry with a browser one (NPR refuses browser-shaped agents, CBC resets bot-shaped ones).
+    RSS cannot be read from a browser page, so this feed is filled by the hourly snapshot only. */
+ {id:'wire',name:'World Wire',every:3600,snapOnly:true,load:async(get,text)=>{
+   const SRC=[['bbc','BBC World','https://feeds.bbci.co.uk/news/world/rss.xml'],['grd','Guardian','https://www.theguardian.com/world/rss'],['ajz','Al Jazeera','https://www.aljazeera.com/xml/rss/all.xml'],['npr','NPR World','https://feeds.npr.org/1004/rss.xml'],['dw','DW','https://rss.dw.com/rdf/rss-en-world'],['f24','France 24','https://www.france24.com/en/rss'],['cnn','CNN World','http://rss.cnn.com/rss/edition_world.rss'],['abc','ABC Australia','https://www.abc.net.au/news/feed/51120/rss.xml'],['cbc','CBC World','https://www.cbc.ca/webfeed/rss/rss-world']];
+   const UAS=['world-wire/1.1 (+personal aggregator)','Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) world-wire/1.1'];
+   const un=h=>String(h||'').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,'$1').replace(/<[^>]*>/g,' ').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/<[^>]*>/g,' ').replace(/&quot;|&#0?34;/g,'"').replace(/&#0?39;|&#x27;|&apos;/g,"'").replace(/&#8217;/g,'\u2019').replace(/&#8216;/g,'\u2018').replace(/&#8220;/g,'\u201c').replace(/&#8221;/g,'\u201d').replace(/&nbsp;|&#160;/g,' ').replace(/&#0?38;|&amp;/g,'&').replace(/\s+/g,' ').trim();
+   const tag=(x,names)=>{for(const k of names){const m=x.match(new RegExp('<'+k+'(?:\\s[^>]*)?>([\\s\\S]*?)</'+k+'>'));if(m&&m[1].trim())return m[1]}return''};
+   const now=Date.now(),seen={},all=[],src=[];
+   for(const [slug,name,url] of SRC){let xml=null,err='';
+     for(const ua of UAS){try{xml=await text(url,ua);break}catch(e){const m=String((e&&e.stderr)||e||'').match(/error: (\d{3})/);err=m?'http '+m[1]:/timed out/i.test(String(e&&e.stderr))?'timeout':'fetch error';if(err==='http 429')break}}
+     if(xml==null){src.push({slug,name,ok:0,status:err,n:0,newest:0});continue}
+     const parts=xml.split(/<(?:item|entry)(?=[\s>])/).slice(1,51);let n=0,newest=0;
+     if(!parts.length){src.push({slug,name,ok:0,status:'parse error',n:0,newest:0});continue}
+     for(const it of parts){const title=un(tag(it,['title']));if(!title)continue;
+       let link=un(tag(it,['link']));if(!link){const m=it.match(/<link[^>]*href="([^"]+)"/);link=m?un(m[1]):''}if(!link)continue;
+       const t=Date.parse(un(tag(it,['pubDate','dc:date','published','updated'])));if(!isFinite(t))continue;   /* undated entries are skipped, as the server does: they are mostly injected ads */
+       if(seen[link]&&seen[link]!==slug)continue;seen[link]=slug;
+       if(t>now+6e5)continue;n++;if(t>newest)newest=t;
+       all.push({s:slug,t:clip(title,200),l:/^https?:\/\/[^\s"'<>]+$/.test(link)?link:'',d:clip(un(tag(it,['description','summary','content:encoded'])),200),p:t})}
+     src.push({slug,name,ok:1,status:'ok',n,newest,d24:all.filter(x=>x.s===slug&&x.p>now-864e5).length})}
+   if(!all.length)throw new Error('no wire items');
+   all.sort((a,b)=>b.p-a.p);const hours=[];for(let h=23;h>=0;h--)hours.push(all.filter(x=>x.p>now-(h+1)*36e5&&x.p<=now-h*36e5).length);
+   return{items:all.slice(0,80),src,hours,total:all.length,day:all.filter(x=>x.p>now-864e5).length}}},
+ {id:'air',name:'OpenSky',every:0,url:null,parse:x=>x},
+ {id:'radar',name:'CF Radar',every:3600,snapOnly:true,url:'https://api.cloudflare.com/client/v4/radar/annotations/outages',parse:x=>x},
+ {id:'conflict',name:'GDELT conflict',every:3600,snapOnly:true,url:'https://data.gdeltproject.org/gdeltv2/lastupdate.txt',parse:x=>x}
+];
+//</FEEDS>
+
+const SNAP=window.SNAP||null;
+const LAND="AAAAAAAAAAAAAADA/v8/AOD//z8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD+///D/////5//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPAH/j/+//////8PAAAAgB0AAHgAAAAAAD8AAAAAAAAAAAAAAAAAAAAAAAAAAOD//wP8//////8BAACAfx4AAAAAAAAAAP4AAAAAAAAAAAAAAAAAAAAAAAA4+I73//n///////8AAAAAfwAAAAAAAAAAAAAfAAAAAAAAAAAAAAAAAAAAAOAQACDwP4D///////8BAAAAPAQAAAAAAAAAAAAYAAAAAAAAAAAAAAAAAAAAADzAgPP5H8D//////38AAAAAAAAAAAAA4AEAAAD+DwAAAAAAAAAAAAAAAAAAAIC/g7PfBwAA/v////8AAAAAAAAAAADgBwAAwP//PwAA4B8AAAAAAAAAAAAAAAAMAAD8AgAA+P////8AAAAAAAAAAABwAAAA/P//AwAAAAAAAAAAAAAAAAAAAP8Ahvc5OwAA8P///38AAAAAAAAAAAAcAADg////34cHAAcAAAAAAAAAAAAAgN9/xzf8RwAA4P///z8AAAAAAAAAAAAPAB7g//////8fgB8AAAAAAT4AAAAAAO//B3f8/wsA4P///z8AAAAAAAAAAAAPAG////////8f2f8HAAAAAAD4HwAAAAD8H/D4/38A4P///xMAAAAAAPAHAAAAgN//////////////DwAAAAD+///h/4//H+/Bg/8BwP7//w8AAAAAwP8fAAAAj9///////////////88//v//////////////////////////////DwAA/P8cgEEAAAAAAAAAAAAAAAAA8P//////////////////////////////AwAA4AwAAGAAAAAAAAAAAAAAAAAAIP7/////////////////////////////AQBg4AAAABAAAAAAAAAAAAAAAAAAAf//////////////////////////////AByADwAAAAAAAAAAAAAAAAAAAAAAQID4///////////Pw/0DAP8HAMAfAACA//F//v////////////////////8/AAP4///////////BBPAHAP4HAAAAAADg//z///////////////////////9/AID///////////8AQ8ABAPwBAAAAAAD8P/7///////////////////////9fAMD//////////z8AwA8AAPgBAAAAAAD+H/7/////////////////////Of8BAID///z//////z8AwD8AAMABAAAAAAD+P/z///////////////////9/wH8AAAD8MwD//////x8AwH8MAAAAAAAAAAD+P2D///////////////////95cAAAAACAAwD8/////38AwP8eAAAAAAAAgAGcH/D//////////////////wEAOAAAAADADgDA/////38AgP8/AAAAAAAAwANAH/T//////////////////wAAfgAAAAAwAAAA//////8PgP8/AAAAAAAAwAFwD/7/////////////////PwAAfwAAAAAGAAAA//////8/wP//AAAAAAAAwAOwA/7/////////////////DwCAPwAAAIAAAAAA/v//////8///BwAAAAAAOAcgcP//////////////////HwAAHwAAAAAAAACA+P//////4///DwAAAAAAOA74/////////////////////wUADwAAAAAAAAAA8P//////4///DwAAAAAAGD///////////////////////wUAAwAAAAAAAAAA8P//////7///FwAAAAAAAB///////////////////////wUAAgAAAAAAAAAA0P//////////CAAAAAAAgOH//////////////////////w0AAAAAAAAAAAAAYP////////8xLAAAAAAAAPz//////////////////////wwAAAAAAAAAAAAAAP7//////38HfgAAAAAAgP///////////////////////wQAAAAAAAAAAAAAAP3///////8HUAAAAAAAAP7/////////////////////fwQAAAAAAAAAAAAAAP////////+XAAAAAAAAAPz///93/D/+////////////PwwAAAAAAAAAAAAAAP////////9/AAAAAAAAAPj//f9j/g/+////////////HwAAAAAAAAAAAAAAAP////////8MAAAAAAAAAPj/+P8B/Mf/////////////DwQAAAAAAAAAAAAAAP///////z8AAAAAAAAAcPzH8/8A8I//////////////Bx4AAAAAAAAAAAAAAP///////x8AAAAAAAAA+H+Aw/8AwA/+//////////9/AA8AAAAAAAAAAAAAAP///////x8AAAAAAAAA+D8Aj//w4R/8//////////8/AAAAAAAAAAAAAAAAAP///////wMAAAAAAAAA+B8wuE/+/z/+/////////98fAAMAAAAAAAAAAAAAAP///////wMAAAAAAAAA+A8wEMf//x/+/////////0cOAAMAAAAAAAAAAAAAAP7//////wEAAAAAAAAA+A8AAI7//x/8/////////wMOAAEAAAAAAAAAAAAAAP7//////wAAAAAAAAAA+AcABob//z/8/////////zccwAEAAAAAAAAAAAAAAPz//////wAAAAAAAAAAQOB/AAQ2/////////////x8c8AEAAAAAAAAAAAAAAPj//////wAAAAAAAAAAQPx/AAAA/////////////w8Y/gEAAAAAAAAAAAAAAPD/////fwAAAAAAAAAA4P8/AAAA/////////////w+EGwAAAAAAAAAAAAAAAMD/////HwAAAAAAAAAA8P9/AACA/////////////x/AAwAAAAAAAAAAAAAAAID/////DwAAAAAAAAAA+P//BwaA/////////////x/AAAAAAAAAAAAAAAAAAID9////BwAAAAAAAAAA/P//D3+E/////////////z9AAAAAAAAAAAAAAAAAAAD5////BwAAAAAAAAAA/P//f////////////////x8AAAAAAAAAAAAAAAAAAADy/x8GBgAAAAAAAAAA/P/////v/8///////////z8AAAAAAAAAAAAAAAAAAAD0/w8ABgAAAAAAAAAA/v////+//4///////////z8AAAAAAAAAAAAAAAAAAADu/wcADgAAAAAAAACA//////8f/x/+/////////x8AAAAAAAAAAAAAAAAAAACI/wcALAAAAAAAAADA//////8//z/g/////////w8AAAAAAAAAAAAAAAAAAACQ/wcACAAAAAAAAADg//////9//r+A/////////wcAAAAAAAAAAAAAAAAAAAAQ/wMAAAAAAAAAAADg//////9//n8cgP///////ycAAAAAAAAAAAAAAAAAAAAA/gMAAAAAAAAAAADw////////+P9/AP///////xEAAAAAAAAAAAAAAAAAAAAA/AMAHQAAAAAAAADw////////+P//APz/f///fxAAAAAAAAAAAAAAAAAAAAAA+AcAYAAAAAAAAAD4////////+f9/APz/B///BgAAAAAAAAAAAAAAAAAAAAAA/AccgAEAAAAAAADw////////8f9/AOD/B/5/AAAAAAAAAAAAAAAAAQAAAAAA+A8eADgAAAAAAADw////////4f8/AOD/Afw/BgAAAAAAAAAAAAAAAAAAAAAA8J8PAPwCAAAAAADw////////4/8fAOD/APw/AgAAAAAAAAAAAAAAAAAAAAAAgP8PAAAAAAAAAADw////////x/8HAOB/APx/ADAAAAAAAAAAAAAAAAAAAAAAAP4PAAAAAAAAAAD4////////h/8BAOA/APz/ADAAAAAAAAAAAAAAAAAAAAAAAID/AAAAAAAAAAD4////////j/8AAMAPAMD/ATAAAAAAAAAAAAAAAAAAAAAAAAD/AQAAAAAAAAD4////////nx8AAMAPAMD/ATAAAAAAAAAAAAAAAAAAAAAAAAD8AAAAAAAAAAD4////////vwcAAIAPAMD/AcAAAAAAAAAAAAAAAAAAAAAAAADgAQAAAAAAAAD4////////fwAAAIAPAMD8AQABAAAAAAAAAAAAAAAAAAAAAADAAAgAAAAAAADw////////f2AAAAAPAID4AUACAAAAAAAAAAAAAAAAAAAAAADAAe9zAAAAAADg/////////34AAAAPAEBwAAgAAAAAAAAAAAAAAAAAAAAAAAAAE+9/AAAAAADA/////////38AAAAXAEAgAAQCAAAAAAAAAAAAAAAAAAAAAAAAz///AAAAAACA/////////z8AAAASAMAAAIACAAAAAAAAAAAAAAAAAAAAAAAAyP//AQAAAACA/////////z8AAAAwAIAAAEAHAAAAAAAAAAAAAAAAAAAAAAAAgP//AwAAAAAA/v///////x8AAAAwAAADAAMBAAAAAAAAAAAAAAAAAAAAAAAAwP//fwAAAAAA/A/+/////x8AAAAAAAAHAAcAAAAAAAAAAAAAAAAAAAAAAAAAgP///wAAAAAAEAD8/////w8AAAAAADAGwAcAAAAAAAAAAAAAAAAAAAAAAAAAgP///wEAAAAAAADA/////wcAAAAAAGAG4AEAAAAAAAAAAAAAAAAAAAAAAAAA4P///wEAAAAAAADA/////wMAAAAAAMAM+AMAAAAAAAAAAAAAAAAAAAAAAAAA4P///wMAAAAAAADg/////wEAAAAAAIAL/gMQAAAAAAAAAAAAAAAAAAAAAAAA8P///wMAAAAAAADg////fwAAAAAAAIAH/vMQAAAAAAAAAAAAAAAAAAAAAAAA8P///wcAAAAAAADg////PwAAAAAAAAAP/gMAAQAAAAAAAAAAAAAAAAAAAAAA+P///38AAAAAAADg////PwAAAAAAAAAO/DmAAwAAAAAAAAAAAAAAAAAAAAAA+P///38BAAAAAADA////HwAAAAAAAAA+/DkA8gAAAAAAAAAAAAAAAAAAAAAA8P////8fAAAAAACA////DwAAAAAAAAA8wChE/gcAAAAAAAAAAAAAAAAAAAAA+P////8/AAAAAACA////BwAAAAAAAAA4AEAA8B8AAAAAAAAAAAAAAAAAAAAA+P//////AQAAAAAA////BwAAAAAAAAAwAEAAxD8NAAAAAAAAAAAAAAAAAAAA+P//////AQAAAAAA////BwAAAAAAAADAAQAAxP+AAAAAAAAAAAAAAAAAAAAA8P//////AQAAAAAA/v//BwAAAAAAAACAHwAAwH8ABAAAAAAAAAAAAAAAAAAA4P//////AQAAAAAA/v//BwAAAAAAAAAAQFYEAMcAAAAAAAAAAAAAAAAAAAAA4P//////AAAAAAAA/v//DwAAAAAAAAAAAAgBAIABMAAAAAAAAAAAAAAAAAAAwP//////AAAAAAAA/v//DwAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAgP////9/AAAAAAAA/P//DwAAAAAAAAAAAAAAAQQAAAAAAAAAAAAAAAAAAAAAgP////8/AAAAAAAA/v//HyAAAAAAAAAAAACAHwQAAAAAAAAAAAAAAAAAAAAAAP////8fAAAAAAAA/v//HyAAAAAAAAAAAADADwwAAAAAAAAAAAAAAAAAAAAAAP////8fAAAAAAAA////HzAAAAAAAAAAAADsDxwAAAAAAAAAAAAAAAAAAAAAAP7///8fAAAAAAAA////DzgAAAAAAAAAAAD/DxwAAAAA//////////////////////////////////////////////////////////9/AAAAAAAAAAAAAAAAAOD///8fAAAAAAAA////Ax8AAAAAAAAAAMD//z4AAABAAAAAAAAAAAAAAAAAAMD///8PAAAAAAAA////AB8AAAAAAAAAAMD//z8AAAAAAAAAAAAAAAAAAAAAAMD///8PAAAAAAAA/v9/AB8AAAAAAAAAAOD//38AAAAAAAAAAAAAAAAAAAAAAMD///8PAAAAAAAA/v9/AB8AAAAAAAAAAPz///8BAAEAAAAAAAAAAAAAAAAAAMD///8HAAAAAAAA/P9/gA8AAAAAAAAAgP////8BAAIAAAAAAAAAAAAAAAAAAMD///8DAAAAAAAA/P//gA8AAAAAAAAAwP////8DAAAAAAAAAAAAAAAAAAAAAMD//38AAAAAAAAA/P9/AA8AAAAAAAAAwP////8HAAAAAAAAAAAAAAAAAAAAAOD//x8AAAAAAAAA+P9/AAcAAAAAAAAA4P////8PAAAAAAAAAAAAAAAAAAAAAOD//w8AAAAAAAAA+P8fAAIAAAAAAAAAwP////8fAAAAAAAAAAAAAAAAAAAAAOD//wcAAAAAAAAA+P8fAAAAAAAAAAAA4P////8fAAAAAAAAAAAAAAAAAAAAAOD//wcAAAAAAAAA+P8fAAAAAAAAAAAAwP////8fAAAAAAAAAAAAAAAAAAAAAOD//wcAAAAAAAAA8P8PAAAAAAAAAAAAgP////8/AAAAAAAAAAAAAAAAAAAAAOD//wMAAAAAAAAA4P8HAAAAAAAAAAAAgP////8fAAAAAAAAAAAAAAAAAAAAAPD//wMAAAAAAAAA4P8HAAAAAAAAAAAAgP////8fAAAAAAAAAAAAAAAAAAAAAPD//wEAAAAAAAAAwP8DAAAAAAAAAAAAAP////8fAAAAAAAAAAAAAAAAAAAAAOD//wAAAAAAAAAAwP8BAAAAAAAAAAAAAP8D/P8PAAAAAAAAAAAAAAAAAAAAAPD/fwAAAAAAAAAAwH8AAAAAAAAAAAAAgP8A2P8HAAAAAAAAAAAAAAAAAAAAAPD/OwAAAAAAAAAAgAEAAAAAAAAAAAAAAAcA6P8HAAAAAAAAAAAAAAAAAAAAAPj/BwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwP8DAAACAAAAAAAAAAAAAAAAAPj/BwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP8DAAAEAAAAAAAAAAAAAAAAAPz/BwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP8DAAAIAAAAAAAAAAAAAAAAAPj/AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGgAAAA4AAAAAAAAAAAAAAAAAPg/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAcAAAAAAAAAAAAAAAAAPw/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYAAAAAAAAAAAAAAAAAPwHAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOAAAAALAAAAAAAAAAAAAAAAAPwfAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOAAAIADAAAAAAAAAAAAAAAAAPgHAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAMABAAAAAAAAAAAAAAAAAPwHAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHAAAAAAAAAAAAAAAAAAAP4BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHgAAAAAAAAAAAAAAAAAAP4BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAAAAAAAAAAAAAAAAAAAP4DAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP8BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP8AAAAAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH6AAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+const LAT_TOP=83,LAT_BOT=-56,ROWS=LAT_TOP-LAT_BOT;
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;let globeAimed=false;
+const state={};
+FEEDS.forEach(f=>{const d=SNAP&&SNAP.data[f.id];state[f.id]={data:d==null?null:d,at:d==null?0:(SNAP.ats&&SNAP.ats[f.id])||SNAP.at,mode:d==null?'down':'snap'}});
+const D=id=>state[id]&&state[id].data;
+const age=ms=>{const s=Math.max(0,Math.round(ms/1000));return s<90?s+'S':s<5400?Math.round(s/60)+'M':s<172800?Math.round(s/3600)+'H':Math.round(s/86400)+'D'};
+const num=(n,d)=>n==null||isNaN(n)?'--':Number(n).toLocaleString('en-US',{maximumFractionDigits:d||0,minimumFractionDigits:d||0});
+const hhmm=t=>new Date(t).toISOString().slice(11,16);
+const clamp=x=>Math.max(0,Math.min(1,x));
+
+/* ---------- feeding HUD-KIT: everything is normalised 0..1 against the element's own max ---------- */
+function feed(id,real){const e=$(id);if(!e||!e.push||real==null||!isFinite(real))return;const v=real/e.max;
+  if(!e._fed){e._fed=1;e.push(v)}   /* first value twice, so a readout's delta starts at 0 instead of against the seeded series */
+  e.push(v)}
+function feedSeries(id,arr){const e=$(id);if(!e||!e.push||!arr||arr.length<2)return;
+  if(e.capacity!==arr.length)e.setAttribute('capacity',arr.length);   /* buffer = exactly the real samples: no seeded filler left in view */
+  const m=e.max;arr.forEach(v=>e.push(v/m));e._fed=1}
+
+/* ---------- renderers ---------- */
+const R={};
+R.kev=()=>{const k=D('kev');if(!k)return;$('p_kev').setAttribute('tag','CISA KEV · '+num(k.count)+' LISTED · +'+k.wk+' / 7D');
+  $('kev').innerHTML=k.items.slice(0,4).map(x=>`<div class="r" data-d="kev:${esc(x.cve)}"><span class="halo">${esc(x.cve)}</span><span>${esc(x.vendor)} · ${esc(x.product)}<span class="n">${esc(x.name)}</span></span><span class="mute">${x.ransom?'<span class="tag crit">ransomware</span> ':''}${esc(x.added)}</span></div>`).join('')};
+R.tor=()=>{const t=D('tor');if(!t)return;feed('r_relays',t.relays);feed('r_bridges',t.bridges)};
+R.fees=()=>{const f=D('fees');if(f)feed('m_fee',f.fast)};
+R.height=()=>{const h=D('height');if(h)feed('r_height',h.h)};
+function corpBad(){let b=0;CORPS.forEach(c=>{const s=D('st_'+c[0]);if(s&&s.ind!=='none'&&s.ind!=='maintenance')b++});return b}
+R.corp=()=>{CORPS.forEach(c=>{const s=D('st_'+c[0]),e=$('c_'+c[0]);if(!e)return;const ind=s?s.ind:'x';
+    e.setAttribute('state',ind==='none'?'ok':ind==='minor'||ind==='maintenance'?'warn':'crit');
+    e.setAttribute('meta',{none:'OK',minor:'DEGR',major:'OUTAGE',critical:'CRIT',maintenance:'MAINT'}[ind]||'NO SIG')});
+  if(CORPS.some(c=>D('st_'+c[0])))feed('m_corp',corpBad())};
+/* net outages: drop, country, which signal, how long. Ongoing first (largest drop first), then the most recently ended. */
+const OSRC={bgp:['BGP','Routed networks (BGP)','routed networks'],gtr:['GOOGLE','Google search traffic','Google search traffic'],'gtr-norm':['GOOGLE','Google search traffic','Google search traffic'],'merit-nt':['SCOPE','Network telescope traffic','telescope traffic'],'ping-slash24':['PROBE','Active probing','probe responses'],'upstream-delay-penult-asns':['PATH','Upstream paths','upstream paths']};
+const osrc=(s,i)=>(OSRC[s]||[String(s).toUpperCase().slice(0,6),String(s).toUpperCase(),String(s)+' signal'])[i];
+const opct=x=>x==null?'N/A':'−'+(x*100).toFixed(x<.0995?1:0)+'%';
+const olv=x=>!x.on?'mute':x.drop>=.15?'crit':'warn';
+/* confirmed outages (Cloudflare Radar): open ones, and ones that ended in the last 48 h, lead the panel (two at most) */
+const OCAUSE={POWER_OUTAGE:['POWER','Power outage'],CABLE_CUT:['CABLE','Cable cut'],TECHNICAL_PROBLEM:['TECH','Technical problem'],MILITARY_ACTION:['MIL','Military action'],NATURAL_DISASTER:['DISAS','Natural disaster'],WEATHER:['WX','Weather'],FIRE:['FIRE','Fire'],
+  GOVERNMENT_DIRECTED:['SHUT','Government-directed shutdown'],CYBERATTACK:['CYBER','Cyberattack'],MAINTENANCE:['MAINT','Maintenance'],UNKNOWN:['UNK','Cause not known']};
+const ocause=(c,i)=>(OCAUSE[c]||[String(c).slice(0,5),String(c).charAt(0)+String(c).slice(1).toLowerCase().replace(/_/g,' ')])[i];
+/* a Radar reading over 6 h old (no token on the refreshing machine, or Radar unreachable) no longer leads the panel or counts as open */
+const radFresh=()=>!!(D('radar')&&state.radar.at>Date.now()-216e5);
+const radNow=()=>{const r=D('radar');return r&&radFresh()?r.items.filter(x=>x.e==null||x.e>Date.now()-1728e5).slice(0,2):[]};
+R.radar=()=>R.outage();
+R.outage=()=>{const o=D('outage')||{on:0,list:[]},r=D('radar'),top=radNow();if(!D('outage')&&!r)return;$('p_out').setAttribute('tag','IODA '+o.on+(r&&radFresh()?' · RADAR '+r.open:' ONGOING'));
+  const rows=top.map(x=>`<div class="r" data-d="rad:${esc(x.id)}"><span class="${x.e==null?'crit':'mute'}">${esc(ocause(x.cause,0))}</span><span>${esc(x.who)}</span><span class="mute">RADAR</span><span class="mute">${age(x.e==null?Date.now()-x.s:Date.now()-x.e)}</span></div>`)
+    .concat(o.list.slice(0,4-top.length).map(x=>`<div class="r" data-d="out:${esc(x.cc)}"><span class="${olv(x)}">${x.on?opct(x.drop):'ENDED'}</span><span>${esc(x.name)}</span><span class="mute">${esc(osrc(x.src,0))}</span><span class="mute">${age(x.on?x.dur*1000:Date.now()-x.s-x.dur*1000)}</span></div>`));
+  $('out').innerHTML=rows.length?rows.join(''):'<div class="k" style="padding-top:6px">No outage signal in 24 h</div>'};
+R.kp=()=>{const k=D('kp');if(!k||!k.length)return;feedSeries('b_kp',k.map(r=>r.kp));feed('d_kp',k[k.length-1].kp)};
+R.scales=()=>{const s=D('scales');if(!s)return;feed('m_R',s.R);feed('m_S',s.S);feed('m_G',s.G);feed('r_flare',s.flare)};
+R.wind=()=>{const w=D('wind');if(w)feed('a_wind',w.speed)};
+R.plasma=()=>{feedSeries('ar_wind',D('plasma'))};
+R.mag=()=>{const m=D('mag');if(!m)return;feed('r_bt',m.bt);$('p_sw').setAttribute('tag','NOAA SWPC · IMF BZ '+(m.bz>0?'+':'')+num(m.bz)+' NT'+(m.bz<0?' SOUTHWARD':''))};
+const qkey=q=>String(q.id||q.t),ekey=e=>String(e.id||e.title),lkey=l=>String(l.id||l.name);
+R.quakes=()=>{const q=D('quakes');if(!q)return;const now=Date.now(),mx=q.reduce((a,b)=>b.m>a?b.m:a,0);
+  $('p_q').setAttribute('tag','USGS · '+q.length+' EVENTS · PEAK M'+mx.toFixed(1));
+  feedSeries('s_quake',q.slice(0,80).reverse().map(x=>x.m));
+  $('quakes').innerHTML=q.slice().sort((a,b)=>(b.m>=4.5)-(a.m>=4.5)||b.t-a.t).slice(0,4).sort((a,b)=>b.t-a.t).map(x=>`<div class="r" data-d="quake:${esc(qkey(x))}"><span class="num ${x.m>=6?'crit':x.m>=5?'warn':''}">${x.m.toFixed(1)}</span><span>${esc(x.place)}</span><span class="mute" style="text-align:right">${num(x.depth)} KM</span><span class="mute" style="text-align:right">${age(now-x.t)}</span></div>`).join('');
+  staticDirty=true};
+R.iss=()=>{const i=D('iss');if(!i)return;feed('r_alt',i.alt);feed('r_vel',i.vel);
+  $('issline').textContent='ISS · LAT '+i.lat.toFixed(2)+'° · LON '+i.lon.toFixed(2)+'° · '+String(i.vis||'').toUpperCase()};
+const cdText=net=>{const dt=net-Date.now(),a=Math.abs(dt),hh=Math.floor(a/36e5),mm=Math.floor(a%36e5/6e4),ss=Math.floor(a%6e4/1e3);
+  return hh>=48?(dt<0?'T+':'T-')+Math.round(hh/24)+'D':(dt<0?'T+':'T-')+String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0')+':'+String(ss).padStart(2,'0')};
+const updCd=()=>document.querySelectorAll('.cd').forEach(e=>{const t=cdText(+e.dataset.net);if(e.textContent!==t)e.textContent=t});
+let orbKey='';
+R.launch=R.neo=()=>{const l=D('launch'),n=D('neo');let h='';
+  if(l)h+=l.slice(0,2).map(x=>`<div class="r" data-d="launch:${esc(lkey(x))}"><span>${esc(x.name)}<span class="n">${esc(x.provider||'')} · ${esc(x.pad||'')} · ${esc(x.status||'')}</span></span><span class="num halo cd" data-net="${+x.net}"></span></div>`).join('');
+  if(n&&n[0])h+=`<div class="r" style="border:0" data-d="neos"><span>CLOSEST ROCK TODAY · ${esc(n[0].name)} · ~${num(n[0].dia)} M${n[0].haz?' · FLAGGED HAZARDOUS':''}</span><span class="num">${num(n[0].ld,1)} LD</span></div>`;
+  if(h!==orbKey){orbKey=h;$('orb').innerHTML=h}updCd()};
+const NCAT={'Armed conflicts and attacks':['CONFLICT','crit'],'Disasters and accidents':['DISASTER','warn'],'International relations':['WORLD',''],'Law and crime':['LAW',''],'Politics and elections':['POLITICS',''],'Business and economy':['ECONOMY',''],'Science and technology':['SCI/TECH',''],'Health and environment':['HEALTH',''],'Arts and culture':['CULTURE',''],'Sports':['SPORT','']};
+let newsAt=0,NEWS=[];
+R.news=R.ap=()=>{const w=D('news')||[],fresh=state.ap&&state.ap.data&&Date.now()-state.ap.at<6*36e5,a=fresh?state.ap.data:[],n=[];
+  for(let i=0;i<Math.max(w.length,a.length)&&n.length<18;i++){if(a[i])n.push({ap:1,x:a[i]});if(w[i])n.push({x:w[i]})}   /* AP and Wikipedia alternate; AP drops out if its snapshot is over 6 h old */
+  if(!n.length)return;NEWS=n;if(!$('news'))return;if(newsAt>=n.length)newsAt=0;const show=n.slice(newsAt,newsAt+3),now=Date.now();
+  $('p_news').setAttribute('tag',(a.length?'AP + WIKIPEDIA':'WIKIPEDIA')+' · '+(newsAt+1)+'–'+(newsAt+show.length)+' OF '+n.length);
+  $('news').innerHTML=show.map((o,i)=>{const x=o.x,d=`data-d="news:${newsAt+i}"`;if(o.ap)return`<div class="nw" ${d}><span class="x"><span class="tag halo">AP · ${age(now-x.t)}</span>${esc(x.title)}</span></div>`;
+    const c=NCAT[x.cat]||[String(x.cat||'NEWS').toUpperCase().slice(0,9),''];
+    return`<div class="nw" ${d}><span class="x"><span class="tag ${c[1]}">${esc(c[0])}</span>${esc(x.t)}</span></div>`}).join('')};
+const CAT={wildfires:'FIRE',severeStorms:'STORM',volcanoes:'VOLCANO',seaLakeIce:'ICE',floods:'FLOOD'};
+const cat=c=>CAT[c]||String(c).toUpperCase().slice(0,8);
+R.nws=()=>{const n=D('nws');if(!n)return;feed('m_nws',n.land);
+  $('haz').innerHTML=`<div class="g" style="grid-template-columns:repeat(3,auto) 1fr;margin-bottom:6px"><span><span class="k">US alerts </span><span class="num warn">${num(n.total)}</span></span><span><span class="k">Land </span><span class="num">${num(n.land)}</span></span><span><span class="k">Marine </span><span class="num">${num(n.marine)}</span></span><span></span></div>`};
+R.eonet=()=>{const e=D('eonet');if(!e)return;const c={};e.forEach(x=>c[x.cat]=(c[x.cat]||0)+1);
+  $('eo').innerHTML='<span class="k" data-d="eos:all">Open natural events</span>'+Object.entries(c).sort((a,b)=>b[1]-a[1]).map(a=>`<span data-d="eos:${esc(a[0])}" class="tag ${a[0]==='wildfires'?'warn':''}">${esc(cat(a[0]))} ${a[1]}</span>`).join('');staticDirty=true};
+
+R.dshield=()=>{const d=D('dshield');if(!d)return;$('p_globe').setAttribute('tag','SANS DSHIELD · TOP '+d.n+' IPS');
+  $('g_cc').innerHTML=d.top.map(c=>`<div class="gr3" data-d="cc:${esc(c.cc)}"><span>${esc(c.cc)}</span><span>${num(c.n)} IPS</span><span>${num(c.attacks)}</span></div>`).join('');
+  /* the globe is the kit's <hud-globe>: spike height and dot size are normalised 0..1 like every other feed on this page */
+  const g=$('globe'),mx=d.pts[0].attacks||1;if(!g.setPoints)return;
+  g.setPoints(d.pts.map(p=>({lon:p.lon,lat:p.lat,value:Math.sqrt(p.attacks/mx),size:Math.min(8,p.n)/8,label:p.cc+' ×'+p.n,state:'crit'})));
+  if(still&&!globeAimed){globeAimed=true;g.rotateTo(d.pts[0].lon)}};   /* no spin under reduced motion: face the busiest source once, then leave it to the reader */
+R.ports=()=>{const p=D('ports');if(!p)return;$('g_ports').innerHTML=p.slice(0,5).map(x=>`<div class="gr3" data-d="port:${+x.port}"><span>${num(x.port).replace(/,/g,'')}</span><span style="grid-column:2/4">${num(x.records)} probes</span></div>`).join('')};
+R.infocon=()=>{const i=D('infocon');if(!i)return;const e=$('g_info'),st=i.status.toLowerCase();e.textContent=st.toUpperCase()||'--';e.className='num '+(st==='red'?'crit':st==='orange'||st==='yellow'?'warn':'')};
+let logKey='';
+function events(){const ev=[];const q=D('quakes')||[],e=D('eonet')||[],k=D('kev');
+  q.filter(x=>x.m>=4.5).forEach(x=>ev.push({t:x.t,lv:x.m>=6?'crit':x.m>=5?'warn':null,tx:'SEISMIC  M'+x.m.toFixed(1)+' · '+x.place,d:'quake:'+qkey(x)}));
+  e.forEach(x=>ev.push({t:x.t,lv:null,tx:cat(x.cat)+'  '+x.title,d:'eo:'+ekey(x)}));
+  if(k)k.items.slice(0,5).forEach(x=>ev.push({t:Date.parse(x.added),day:1,lv:x.ransom?'crit':'warn',tx:'EXPLOIT  '+x.cve+' · '+x.vendor+' '+x.product+' added to the exploited list',d:'kev:'+x.cve}));
+  CORPS.forEach(c=>{const s=D('st_'+c[0]);if(s&&s.ind!=='none')ev.push({t:state['st_'+c[0]].at,lv:s.ind==='minor'?'warn':'crit',tx:'CORP  '+c[0]+' · '+s.desc,d:'corp:'+c[0]})});
+  {const r=D('radar');if(r&&radFresh())r.items.filter(x=>x.e==null||x.s>Date.now()-2592e5).forEach(x=>ev.push({t:x.s,lv:x.e==null?'crit':'warn',tx:'OUTAGE  '+x.who+' · '+ocause(x.cause,1).toLowerCase()+' · confirmed by Cloudflare Radar',d:'rad:'+x.id}))}
+  {const o=D('outage');if(o)o.list.filter(x=>x.on&&(x.drop>=.15||x.s>Date.now()-864e5)).forEach(x=>ev.push({t:x.s,lv:olv(x),tx:'NETWORK  '+x.name+' · '+osrc(x.src,2)+(x.drop==null?' disrupted':' down '+opct(x.drop).slice(1)),d:'out:'+x.cc}))}
+  if(window.crashEvents)window.crashEvents().forEach(x=>ev.push(x));
+  if(window.conflictEvents)window.conflictEvents().forEach(x=>ev.push(x));
+  return ev.sort((a,b)=>a.t-b.t)}
+const evStamp=x=>new Date(x.t).toISOString().slice(5,10)+(x.day?'      ':' '+hhmm(x.t));
+function renderLog(){const log=$('log');if(!log.write)return;const last=events().slice(-6),key=last.map(x=>x.t+x.tx).join('|');if(key===logKey)return;logKey=key;
+  log.replaceChildren();   /* drop the kit's ambient filler lines; only real events are written */
+  last.forEach(x=>{log.write(x.tx,x.lv);log.lastChild.firstChild.textContent=evStamp(x);log.lastChild.dataset.d=x.d})}
+/* conflict term: hotspots the conflict globe draws red (heavy weapons with 4+ reports, or 12+ reports), the same test as conflict.js */
+/* red hotspots in these five countries count twice (the author's weighting). GDELT uses FIPS country codes: RS = Russia, IS = Israel, CH = China. */
+const HEAT2X={US:'United States',RS:'Russia',IN:'India',IS:'Israel',CH:'China'};
+const conflictHeat=()=>{const c=D('conflict'),r=c&&c.spots?c.spots.filter(s=>s.heavy&&s.a>=4||s.a>=12):[],dbl=r.filter(s=>HEAT2X[s.cc]).length;return{red:r.length,dbl,w:r.length+dbl}};
+function heatParts(){const q=D('quakes')||[],k=D('kp')||[],s=D('scales'),kev=D('kev'),n=D('nws'),cf=conflictHeat();
+  const mx=q.reduce((a,b)=>b.m>a?b.m:a,0);let bad=0;CORPS.forEach(c=>{const x=D('st_'+c[0]);if(x)bad+=x.ind==='minor'?.5:x.ind==='none'||x.ind==='maintenance'?0:1});
+  return[['SEISMIC',clamp((mx-4.5)/3),.2,'STRONGEST M'+mx.toFixed(1),'quakes','(strongest magnitude − 4.5) ÷ 3'],
+    ['SOLAR',Math.max(clamp((k.length?k[k.length-1].kp:0)/9),s?Math.max(s.R,s.S,s.G)/5:0),.16,'KP + NOAA SCALES','solar','larger of Kp ÷ 9 and highest NOAA scale ÷ 5'],
+    ['CONFLICT',clamp(cf.w/60),.2,cf.red+' RED · '+cf.dbl+' AT ×2','conflict','red conflict hotspots, those in US, Russia, India, Israel and China counted twice, ÷ 60'],
+    ['CORP ICE',clamp(bad/3),.2,corpBad()+' OF 10 IMPAIRED','corps','impaired status pages ÷ 3, minor counted as half'],
+    ['EXPLOITS',clamp((kev?kev.wk:0)/10),.12,(kev?kev.wk:0)+' NEW THIS WEEK','kevs','KEV entries added in the latest 7 days ÷ 10'],
+    ['WEATHER',clamp((n?n.land:0)/300),.12,(n?n.land:0)+' US LAND ALERTS','nws','US land alerts ÷ 300']]}
+function renderHeat(){const parts=heatParts();
+  feed('ring',parts.reduce((a,p)=>a+p[1]*p[2],0));
+  $('parts').innerHTML=parts.map(p=>`<div class="pt" data-d="${p[4]}"><span>${p[0]}</span><span class="tr"><i style="width:${Math.round(p[1]*100)}%;background:var(${p[1]>=.66?'--hud-crit':p[1]>=.33?'--hud-warn':'--hud-halo'})"></i></span><span class="mute">${esc(p[3])}</span></div>`).join('')}
+
+/* ---------- map (this page's own canvas, coloured from the kit tokens) ---------- */
+const A=$('mapA'),B=$('mapB'),ca=A.getContext('2d'),cb=B.getContext('2d'),MW=A.width,MH=A.height;
+const px=lon=>(lon+180)/360*MW,py=lat=>(LAT_TOP-lat)/ROWS*MH;
+const land=(()=>{try{const b=atob(LAND),o=[];for(let j=0;j<ROWS;j++)for(let i=0;i<360;i++){const n=j*360+i;if(b.charCodeAt(n>>3)>>(n&7)&1)o.push([i-179.5,LAT_TOP-.5-j])}return o}catch(e){return[]}})();
+const rad=Math.PI/180;
+function sun(t){const n=(t-Date.UTC(2000,0,1,12))/864e5,L=(280.46+.9856474*n)%360,g=(357.528+.9856003*n)*rad,lam=(L+1.915*Math.sin(g)+.02*Math.sin(2*g))*rad,eps=23.439*rad;
+  const dec=Math.asin(Math.sin(eps)*Math.sin(lam)),ra=Math.atan2(Math.cos(eps)*Math.sin(lam),Math.cos(lam))/rad,gmst=(280.46061837+360.98564736629*n)%360;
+  return{lat:dec/rad,lon:((ra-gmst)%360+540)%360-180}}
+let staticDirty=true,trail=[];
+const MONO='JetBrains Mono,monospace';
+function drawStatic(){staticDirty=false;const s=sun(Date.now()),line=css('--hud-line'),mute=css('--hud-mute'),halo=css('--hud-halo'),dim=css('--hud-halo-dim');
+  ca.clearRect(0,0,MW,MH);ca.strokeStyle=line;ca.lineWidth=1;ca.beginPath();for(let lo=-150;lo<=150;lo+=30){ca.moveTo(px(lo),0);ca.lineTo(px(lo),MH)}for(let la=-30;la<=60;la+=30){ca.moveTo(0,py(la));ca.lineTo(MW,py(la))}ca.stroke();
+  ca.fillStyle=mute;ca.font='20px '+MONO;for(let lo=-150;lo<=150;lo+=30)ca.fillText(lo<0?-lo+'W':lo+'E',px(lo)+6,24);
+  const sd=Math.sin(s.lat*rad),cd=Math.cos(s.lat*rad);
+  for(const p of land){const e=Math.sin(p[1]*rad)*sd+Math.cos(p[1]*rad)*cd*Math.cos((p[0]-s.lon)*rad);
+    ca.globalAlpha=e>.1?.95:e>-.1?.6:.34;ca.fillStyle=mute;ca.fillRect(px(p[0])-2,py(p[1])-2,4,4)}
+  ca.globalAlpha=1;const air=D('air');if(air&&air.pts){ca.fillStyle=dim;for(const p of air.pts)ca.fillRect(px(p[0])-1.5,py(p[1])-1.5,3,3)}
+  const sx=px(s.lon),sy=py(s.lat);ca.strokeStyle=halo;ca.lineWidth=2;ca.beginPath();ca.arc(sx,sy,10,0,7);ca.moveTo(sx-18,sy);ca.lineTo(sx+18,sy);ca.moveTo(sx,sy-18);ca.lineTo(sx,sy+18);ca.stroke();
+  $('airleg').innerHTML=air?'<i style="background:var(--hud-halo-dim);width:4px;height:4px"></i>'+num(air.count)+' aircraft airborne · snapshot '+hhmm(state.air.at)+'Z':''}
+function drawLive(){const now=Date.now(),ph=still?0:(now%2000)/2000,crit=css('--hud-crit'),warn=css('--hud-warn'),ink=css('--hud-ink'),halo=css('--hud-halo');cb.clearRect(0,0,MW,MH);
+  (D('eonet')||[]).forEach(e=>{if(e.lat>LAT_TOP||e.lat<LAT_BOT)return;const x=px(e.lon),y=py(e.lat);
+    if(e.cat==='wildfires'){cb.fillStyle=warn;cb.beginPath();cb.moveTo(x,y-9);cb.lineTo(x+8,y+7);cb.lineTo(x-8,y+7);cb.fill()}else{cb.strokeStyle=ink;cb.lineWidth=2.5;cb.strokeRect(x-6,y-6,12,12)}});
+  cb.font='500 22px '+MONO;
+  (D('quakes')||[]).slice().reverse().forEach(q=>{if(q.lat>LAT_TOP||q.lat<LAT_BOT)return;const x=px(q.lon),y=py(q.lat),r=5+Math.pow(Math.max(0,q.m-2.5),1.6)*4.5,fresh=now-q.t<2*36e5;
+    cb.beginPath();cb.arc(x,y,r,0,7);cb.globalAlpha=.16;cb.fillStyle=crit;cb.fill();cb.globalAlpha=1;cb.strokeStyle=crit;cb.lineWidth=q.m>=5?3.5:2;cb.stroke();
+    if(fresh&&!still){cb.globalAlpha=(1-ph)*.8;cb.beginPath();cb.arc(x,y,r+ph*30,0,7);cb.lineWidth=2;cb.stroke();cb.globalAlpha=1}
+    if(q.m>=5){cb.fillStyle=ink;cb.fillText('M'+q.m.toFixed(1),x+r+7,y+7)}});
+  const i=D('iss');if(i){cb.strokeStyle=halo;if(trail.length>1){cb.globalAlpha=.55;cb.lineWidth=2.5;cb.beginPath();trail.forEach((p,k)=>{const x=px(p[0]),y=py(p[1]);if(k&&Math.abs(p[0]-trail[k-1][0])<90)cb.lineTo(x,y);else cb.moveTo(x,y)});cb.stroke();cb.globalAlpha=1}
+    const x=px(i.lon),y=py(Math.max(LAT_BOT,Math.min(LAT_TOP,i.lat)));cb.lineWidth=3;cb.beginPath();cb.arc(x,y,14,0,7);cb.stroke();cb.fillStyle=halo;cb.beginPath();cb.arc(x,y,5,0,7);cb.fill();cb.fillText('ISS',x+22,y-12)}}
+
+/* ---------- globe: drawn, spun and dragged by <hud-globe>; the hint line follows its `stopped` attribute in CSS ---------- */
+
+/* ---------- chrome ---------- */
+const GROUPS={corp:'CORPS ×10',noaa:'NOAA SWPC ×5',chain:'MEMPOOL ×4',dshield:'SANS DSHIELD ×3'};
+function buildChrome(){
+  $('corp').innerHTML=CORPS.map(c=>`<hud-status data-d="corp:${c[0]}" id="c_${c[0]}" label="${esc(c[0].toUpperCase())}" state="warn" meta="NO SIGNAL"></hud-status>`).join('');
+  const seen={};$('foot').innerHTML=FEEDS.map(x=>{const g=x.group||x.id;if(seen[g])return'';seen[g]=1;return`<hud-status data-d="feed:${g}" id="f_${g}" label="${esc(x.group?GROUPS[x.group]:x.name.toUpperCase())}" state="warn" meta="--"></hud-status>`}).join('')}
+function tick(){const now=new Date(),f=(tz,o)=>now.toLocaleTimeString('en-GB',Object.assign({timeZone:tz,hour:'2-digit',minute:'2-digit'},o||{}));
+  const fic=(now.getUTCFullYear()+51)+'.'+String(now.getUTCMonth()+1).padStart(2,'0')+'.'+String(now.getUTCDate()).padStart(2,'0');
+  $('clocks').innerHTML=`<div class="clk fic"><span class="k">Deck chrono · real date +51y</span><b>${fic}</b></div><div class="clk"><span class="k">UTC</span><b>${f('UTC',{second:'2-digit'})}</b></div><div class="clk"><span class="k">Pacific</span><b>${f('America/Los_Angeles')}</b></div><div class="clk"><span class="k">London</span><b>${f('Europe/London')}</b></div><div class="clk"><span class="k">Tokyo</span><b>${f('Asia/Tokyo')}</b></div>`;
+  const t=Date.now(),live=FEEDS.filter(x=>state[x.id].mode==='live').length,tot=FEEDS.filter(x=>(x.url||x.load)&&!x.snapOnly).length;
+  const sAge=SNAP?t-SNAP.at:0,old=!live&&(!SNAP||sAge>9e6);   /* snapshot is hourly: over 2.5 h old means the refresh has stopped */
+  $('linkst').textContent=live?'LIVE UPLINK · '+live+'/'+tot+' FEEDS':old?'SNAPSHOT STALE'+(SNAP?' · '+age(sAge)+' OLD':''):'SNAPSHOT REPLAY · '+age(sAge)+' OLD';$('linkst').className='st '+(live?'halo':old?'crit':'warn');
+  $('linkex').textContent=live?'Polling public APIs straight from this browser. Aircraft and AP headlines stay hourly snapshots: OpenSky and Google News refuse third-party pages.':SNAP?'Data captured '+new Date(SNAP.at).toISOString().slice(0,16).replace('T',' ')+' UTC, served by the Ghostline server. This browser could not reach the feeds directly, so the deck replays that snapshot.'+(old?' The server has not refreshed it on schedule: check /healthz on the server.':''):'No data.';
+  const seen={};FEEDS.forEach(x=>{const g=x.group||x.id;if(seen[g])return;seen[g]=1;const e=$('f_'+g);if(!e)return;
+    let s=state[x.id];if(x.group){const l=FEEDS.filter(y=>y.group===x.group).map(y=>state[y.id]).find(z=>z.mode==='live');if(l)s=l}
+    e.setAttribute('state',s.mode==='live'?'ok':s.mode==='snap'?'warn':'crit');
+    e.setAttribute('meta',({live:'LIVE',snap:'SNAP',stale:'LOST',down:'NO SIGNAL'}[s.mode])+(s.at?' '+age(t-s.at):''))});
+  updCd()}
+function renderAll(){Object.keys(R).forEach(k=>{try{R[k]()}catch(e){console.warn(k,e)}});try{renderLog();renderHeat()}catch(e){console.warn(e)}}
+
+/* ---------- polling ---------- */
+let anyLive=false;
+const getJSON=u=>fetch(u,{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()});
+async function pull(f){if(!f.url&&!f.load)return;try{let data;if(f.load)data=await f.load(getJSON);else{const r=await fetch(typeof f.url==='function'?f.url():f.url,{cache:'no-store'});if(!r.ok)throw new Error(r.status);data=f.parse(f.text?await r.text():await r.json())}
+    if(data==null)throw new Error('empty');state[f.id]={data,at:Date.now(),mode:'live'};anyLive=true;
+    if(f.id==='iss'){trail.push([data.lon,data.lat]);if(trail.length>600)trail.shift()}
+    try{(R[f.id]||R[f.group]||(()=>{}))();renderLog();renderHeat()}catch(e){console.warn(f.id,e)}
+  }catch(e){const s=state[f.id];if(s.mode==='live')s.mode='stale'}}
+function schedule(f){if((!f.url&&!f.load)||f.snapOnly)return;const run=async()=>{await pull(f);const wait=anyLive?f.every:Math.max(f.every,600);setTimeout(run,wait*1000*(.9+Math.random()*.2))};setTimeout(run,Math.random()*1500)}
+
+/* ---------- viewport: 6400x640 logical, 16000x1600 at 1:1 ---------- */
+const vp=$('vp'),sizer=$('sizer'),stage=$('stage'),btn=$('modebtn');let mode=null;
+function fit(){const vw=vp.clientWidth||innerWidth,vh=vp.clientHeight||innerHeight;if(!mode)mode=vw/vh>=(window.GHOSTLINE_W||16000)/1600*.4?'fit':'pan';
+  const W=window.GHOSTLINE_W||16000,s=mode==='fit'?Math.min(vw/W,vh/1600):vh/1600;sizer.style.width=W*s+'px';sizer.style.height=1600*s+'px';stage.style.transform='scale('+(2.5*s)+')';
+  btn.textContent=mode==='fit'?'Fit height + pan':'Fit whole deck'}
+btn.addEventListener('click',()=>{mode=mode==='fit'?'pan':'fit';fit();if(mode==='pan')vp.scrollLeft=(vp.scrollWidth-vp.clientWidth)/2});
+addEventListener('resize',fit);
+
+fit();vp.scrollLeft=0;
+/* ---------- auto-pan: each load starts at the left edge, drifts right, holds 3 s, drifts back, holds 3 s, and repeats.
+   Any press, tap, wheel turn or key stops it; it resumes after 60 s without one. Nothing to pan when the whole deck fits;
+   not started at all under reduced motion. Speed is 5% of the viewport height per second, so it reads the same at any size. ---------- */
+let panOn=!still,panPos=0,panDir=1,panHold=0,panT=0,panLast=0;const PAN_IDLE=60000;
+function panStep(t){const dt=Math.min(.1,(t-(panT||t))/1000);panT=t;const max=vp.scrollWidth-vp.clientWidth;
+  /* resume after 60 s with no press, tap, wheel or key: carry on from wherever the reader left the deck, in the direction it was going.
+     An open detail sheet holds it off, so the deck never slides away behind something being read. */
+  if(!panOn&&!still&&panLast&&Date.now()-panLast>=PAN_IDLE){if($('dr').hidden){panOn=true;panPos=vp.scrollLeft;panHold=0}else panLast=Date.now()-PAN_IDLE+1000}
+  if(panOn&&max>1){if(panHold>0)panHold-=dt;else{panPos+=panDir*vp.clientHeight*.05*dt;
+      if(panDir>0&&panPos>=max){panPos=max;panDir=-1;panHold=3}else if(panDir<0&&panPos<=0){panPos=0;panDir=1;panHold=3}
+      vp.scrollLeft=panPos}}
+  requestAnimationFrame(panStep)}
+['pointerdown','wheel','keydown','touchstart'].forEach(ev=>addEventListener(ev,()=>{panOn=false;panLast=Date.now()},{capture:true,passive:true}));
+requestAnimationFrame(panStep);
+buildChrome();renderAll();tick();drawStatic();drawLive();
+if(!still)setInterval(()=>{newsAt+=3;try{R.news()}catch(e){}},12000);
+setInterval(tick,1000);setInterval(()=>{if(staticDirty)drawStatic();drawLive()},still?5000:120);setInterval(()=>{staticDirty=true},60000);
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{staticDirty=true});
+FEEDS.forEach(schedule);
+</script>
+<script src="drill.js"></script>
+<script src="market.js"></script>
+<script src="conflict.js"></script>
+<script src="wire.js"></script>
+<script src="lola.js"></script>
+</body>
+</html>

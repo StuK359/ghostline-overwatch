@@ -1,0 +1,17 @@
+# Written by the server at run time
+public/snapshot.js
+public/crash.js
+public/*.tmp
+data/
+logs/
+bin/gdelt-cache/
+
+# Secrets: never commit
+bin/radar-token.txt
+bin/nasa-key.txt
+.env
+
+# Local clutter
+node_modules/
+.DS_Store
+*.log
