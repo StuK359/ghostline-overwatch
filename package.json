@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "Ghostline: Global Overwatch - a self-hosted cyberpunk signals dashboard fed by public real-time data",
   "private": true,
+  "license": "MIT",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

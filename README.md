@@ -27,6 +27,7 @@ It is one small Node.js program with **no npm dependencies**. It serves the page
 10. [Data sources](#data-sources)
 11. [Files](#files)
 12. [Caveats](#caveats)
+13. [License](#license)
 
 ---
 
@@ -369,3 +370,9 @@ bin/radar-token.txt, bin/nasa-key.txt, .env    ← your keys
 - **Global Conflict is machine-coded from news.** A hotspot means "reported here", not a verified incident. The drill-down sheets explain the method and its limits.
 - **Market sources can lag.** FRED's VIX and Brent series can trail CBOE and EIA by a day. A month the source never published (for example, a missing CPI month) is skipped rather than estimated.
 - **Nothing is ever estimated.** A feed that fails keeps its last real reading and shows its age.
+
+---
+
+## License
+
+[MIT](LICENSE) © 2026 StuK359. The data each feed returns belongs to its publisher and is subject to that publisher's terms; see [Data sources](#data-sources).
