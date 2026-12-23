@@ -1,5 +1,6 @@
 // Ghostline: Global Overwatch Demo — snapshot refresher.
 // Usage: node refresh.js <previous snapshot.js or -> <output snapshot.js>
+// v1.8: adds the Apocalypse Early Warning System (ews, ewsh): business jets airborne against a forecast.
 // v1.7: records the count of red conflict hotspots (hist.cred) and the weighted count the heat index uses (hist.credw: US, Russia, India, Israel, China twice).
 // v1.6: adds confirmed outages from Cloudflare Radar (token from CF_RADAR_TOKEN or radar-token.txt; never written out).
 // v1.5: Hacker News feed replaced by the net-outage feed (IODA country outage events and alerts).
@@ -119,6 +120,15 @@ const FEEDS=[
    if(!all.length)throw new Error('no wire items');
    all.sort((a,b)=>b.p-a.p);const hours=[];for(let h=23;h>=0;h--)hours.push(all.filter(x=>x.p>now-(h+1)*36e5&&x.p<=now-h*36e5).length);
    return{items:all.slice(0,80),src,hours,total:all.length,day:all.filter(x=>x.p>now-864e5).length}}},
+ /* Apocalypse Early Warning System (Kyle McDonald, MIT): business jets airborne against a forecast, every half hour.
+    ews = the current reading, a few hundred bytes, made for other programs to read. ewsh = the last 7 days of counts and forecasts,
+    cut from a file of about 230 KB, so only the hourly snapshot fetches it. Totals only: the file's individual aircraft are never kept. */
+ {id:'ews',group:'ews',name:'Jet EWS',every:900,url:'https://pub-49bb6a6f314c47be9b481c25e5f6ca9e.r2.dev/signal.json',
+  parse:j=>{const d={ready:j.ready===true,t:Date.parse(j.sampledAt),n:+j.count,exp:+j.expected,x:+j.excess,thr:+j.threshold,lv:+j.level};
+   if(![d.t,d.n,d.exp,d.x,d.thr].every(isFinite)||!(d.lv>=1&&d.lv<=5))throw new Error('unexpected EWS answer');return d}},
+ {id:'ewsh',group:'ews',name:'Jet EWS 7 d',every:3600,snapOnly:true,url:'https://pub-49bb6a6f314c47be9b481c25e5f6ca9e.r2.dev/dashboard.json',
+  parse:j=>{const a=j.trends.archive,n=a.c.length,k=Math.min(336,n),r=v=>v==null||!isFinite(v)?null:Math.round(v);if(k<48||a.p.length!==n)throw new Error('unexpected EWS archive');
+   return{t1:Date.parse(j.current.asOf),step:18e5,c:a.c.slice(n-k).map(r),p:a.p.slice(n-k).map(r),fleet:+j.cohort.trackedCount||null}}},
  {id:'air',name:'OpenSky',every:0,url:null,parse:x=>x}
 ];
 

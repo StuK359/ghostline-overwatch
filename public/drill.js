@@ -107,6 +107,19 @@ S.air=()=>{const a=D('air');if(!a)return null;
     para('Each dim dot on the map is one aircraft position from the OpenSky state-vector feed, thinned to about 1,400 so the map stays readable. Coverage depends on volunteer receivers, so oceans and some regions are under-counted.')+
     para('This layer is a snapshot even in live mode: OpenSky only accepts browser requests from its own site. Positions are rounded to 0.1° and no callsigns or aircraft identifiers are kept, so there is no per-aircraft detail to open.',1)+trend('air','Airborne count, by snapshot',''),
     src:[['OpenSky Network','https://opensky-network.org/']]}};
+S.ews=()=>{const e=D('ews'),h=D('ewsh');if(!e)return null;const ok=ewsOk(),days=h?Math.round(h.c.length*h.step/864e5):0;
+  /* daily peaks of count minus forecast, newest day first */
+  const by={};if(h)h.c.forEach((v,i)=>{const p=h.p[i];if(v==null||p==null)return;const t=h.t1-(h.c.length-1-i)*h.step,d=new Date(t).toISOString().slice(0,10),x=v-p;if(!by[d]||x>by[d].x)by[d]={x,v,p,t}});
+  return{t:ok?'Jet early warning · level '+e.lv+' of 5':'Jet early warning · no current reading',tag:'APOCALYPSE EARLY WARNING SYSTEM · KYLE MCDONALD',feeds:['ews','ewsh'],
+    h:kv([['Level',ok?e.lv+' / 5':'--',ok?ewsCls(e.lv):''],['Business jets airborne',num(e.n)],['Forecast for this half hour',num(e.exp)],['Difference',sgn(e.x)],['Level 5 starts at','+'+num(e.thr)],['Sampled',dtm(e.t),ok?'':'crit'],h&&h.fleet?['Jets tracked',num(h.fleet)]:null])+
+    (ok?'':para('The latest sample is over 3 hours old or the source marks it as not ready, so the deck shows no level.'))+
+    para('The idea: if something catastrophic were coming, people with private jets might hear first and leave. The system counts business jets in the air every half hour and compares the count with a forecast built from the time of week, season and holidays.')+
+    para('Only an excess raises the level. Level 5 starts at the largest excess of the past year, and levels 1 to 4 divide the range below it. Fewer jets than forecast is always level 1.',1)+
+    para('Treat it as an anomaly monitor, not a prediction. Holiday travel, big events and data faults can all raise it. It is not part of the deck\'s heat index. A level of 4 or 5 is written to the event stream.',1)+
+    (h?h3('Last '+days+' days: count (solid) and forecast (dashed)')+'<div class="ch">'+ewsChart(h.c.length,120)+'<div class="ax"><span>'+days+' D AGO</span><span>EVERY 30 MIN · FROM ZERO</span><span>'+esc(dtm(h.t1))+'</span></div></div>'+
+      h3('Largest excess each day (UTC)')+tbl([['Day'],['At'],['Airborne',1],['Forecast',1],['Difference',1]],Object.keys(by).sort().reverse().map(d=>({c:[{t:d,n:1},{t:hhmm(by[d].t)+'Z',n:1},num(by[d].v),num(by[d].p),{t:sgn(by[d].x),cls:by[d].x>=e.thr?'crit':by[d].x>=e.thr/2?'warn':''}]}))):para('The 7-day chart arrives with the next hourly snapshot.',1))+
+    go([['Aircraft layer','air'],['Event stream','events'],['Heat index','heat']]),
+    src:[['Apocalypse Early Warning System','https://ews.kylemcdonald.net/'],['Data and model on GitHub','https://github.com/kylemcdonald/ews'],['adsb.fi (flight data)','https://adsb.fi/']]}};
 S.map=()=>{const q=quakes(),e=eonet(),big=q.filter(x=>x.m>=4.5).sort((a,b)=>b.m-a.m).slice(0,10),a=D('air');
   return{t:'Global event surface',tag:'USGS · NASA EONET · ISS · OPENSKY',feeds:['quakes','eonet','iss','air'],
     h:para('Tap any mark on the map to open it. Where marks overlap, the sheet lists everything under the tap.')+
@@ -315,7 +328,7 @@ S.heat=()=>{const p=heatParts(),tot=p.reduce((a,x)=>a+x[1]*x[2],0);
     para('The ring turns amber at 50 and red at 75. Each row opens the readings behind that term.',1)+(()=>{const cf=conflictHeat(),c=D('conflict'),two=c&&c.spots?c.spots.filter(x=>(x.heavy&&x.a>=4||x.a>=12)&&HEAT2X[x.cc]):[];return para('The conflict term counts hotspots the conflict globe draws red: heavy weapons with at least 4 reports, or at least 12 reports of any kind, in the last 24 hours. A red hotspot in the United States, Russia, India, Israel or China counts twice. Now: '+cf.red+' red, '+cf.dbl+' of them counted twice'+(two.length?' ('+two.map(x=>x.name.split(',')[0]).join(', ')+')':'')+', so '+cf.w+' ÷ 60.',1)+para('This measures news reporting of armed conflict, not verified incidents. Hotspots in the United States are often statements made in Washington or New York about wars elsewhere, so doubling them weights talk as well as fighting. Gaza and the West Bank are doubled only where GDELT codes the place to Israel. With wars under way the term rarely falls low, so it lifts the floor of the index. The ÷ 60 scale was set from two days of readings and should be revisited once there is more history.',1)})(),src:[]}};
 S.events=()=>{const ev=events().reverse();
   return{t:'Event stream',tag:ev.length+' EVENTS · ALL FEEDS MERGED',feeds:['quakes','eonet','kev'].concat(CORPS.map(c=>'st_'+c[0])),
-    h:para('The deck shows the latest six. This is the full merged list, newest first: quakes of M4.5 and up, open natural events, the five newest exploited-vulnerability listings, any status page that is not all-clear, and Crash Watch threshold crossings.',1)+
+    h:para('The deck shows the latest six. This is the full merged list, newest first: quakes of M4.5 and up, open natural events, the five newest exploited-vulnerability listings, any status page that is not all-clear, a jet early-warning level of 4 or 5, and Crash Watch threshold crossings.',1)+
     tbl([['UTC'],['Event']],ev.map(x=>({d:x.d,c:[{t:evStamp(x).trim(),n:1},{t:x.tx.replace(/\s+/g,' '),cls:x.lv||''}]}))),src:[]}};
 
 const feedRows=list=>tbl([['Feed'],['State'],['Reading age',1],['Polled',1],['Misses',1],['Endpoint']],list.map(f=>{const s=state[f.id],fails=(window.SNAP&&window.SNAP.fails&&window.SNAP.fails[f.id])||0,u=feedUrl(f);
@@ -337,7 +350,7 @@ S.about=()=>({t:'Ghostline // Global Overwatch',tag:'ABOUT THIS DECK',feeds:[],
   h:para('A 10000×1600 signals deck built on the ORBIT / HUD-KIT components. Every reading is a real public feed; only the year is fiction.')+
     h3('Drilling down')+para('Almost everything opens a detail sheet: any row, chip, meter, dial, readout or status light; marks on the world map; lines in the event stream; a panel\'s title bar for the full list behind that panel. Inside a sheet, rows marked ▸ open the next level, Back steps out, and Esc or a tap outside closes it.')+
     para('The globes are the exception: dragging turns them and a tap on empty sphere holds them. On the Global Conflict globe a tap on a spike opens that place; elsewhere a globe\'s detail is reached from the lists around it and the panel title.',1)+
-    go([['Feed health','uplink'],['Heat index','heat'],['Crash Watch','crash'],['World Wire','wire'],['Event stream','events'],['Global event surface','map'],['Global Conflict','conflict'],['Clocks','chrono']]),src:[]});
+    go([['Feed health','uplink'],['Heat index','heat'],['Crash Watch','crash'],['World Wire','wire'],['Event stream','events'],['Global event surface','map'],['Global Conflict','conflict'],['Jet early warning','ews'],['Clocks','chrono']]),src:[]});
 
 /* ---------- the sheet itself ---------- */
 const dr=$('dr'),box=$('drbox'),body=$('drb');let stack=[],opener=null,anchor=null;
