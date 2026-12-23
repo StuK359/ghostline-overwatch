@@ -579,8 +579,9 @@ const FEEDS=[
   parse:j=>{const a=Object.entries(j.areas||{}).sort((a,b)=>b[1]-a[1]);return{total:j.total,land:j.land,marine:j.marine,top:a.slice(0,4),areas:a.slice(0,30),regions:Object.entries(j.regions||{}).sort((a,b)=>b[1]-a[1])}}},
  /* Net outages: IODA (Georgia Tech) country-level outage events for the last 24 h, and its alerts for the last 14 days, which give the size of each drop.
     An event is "on" when it runs to the end of the window. A country's lead event is its largest ongoing one, else its most recently ended one. */
- {id:'outage',name:'IODA',every:1800,load:async get=>{const u=Math.floor(Date.now()/1000),B='https://api.ioda.inetintel.cc.gatech.edu/v2/outages/',q=d=>'?from='+(u-d*86400)+'&until='+u+'&entityType=country&limit=';
-   const ev=(await get(B+'events'+q(1)+'400')).data,al=(await get(B+'alerts'+q(14)+'6000')).data;if(!Array.isArray(ev)||!Array.isArray(al))throw new Error('no outage data');
+ {id:'outage',name:'IODA',every:1800,load:async get=>{const u=Math.floor(Date.now()/1000),B='https://api.ioda.inetintel.cc.gatech.edu/v2/outages/',q=(d,e)=>'?from='+(u-d*86400)+'&until='+(u-(e||0)*86400)+'&entityType=country&limit=';
+   const ev=(await get(B+'events'+q(1)+'400')).data,a1=(await get(B+'alerts'+q(7)+'5000')).data,a2=(await get(B+'alerts'+q(14,7)+'5000')).data;if(!Array.isArray(ev)||!Array.isArray(a1)||!Array.isArray(a2))throw new Error('no outage data');
+   const al=a2.concat(a1);   /* two 7-day requests: IODA refuses a limit above 5000, and a cut-off answer would lose the newest alerts */
    const by={};
    ev.forEach(e=>{const cc=String(e.location||'').split('/')[1],s=+e.start,dur=+e.duration||0;if(!/^[A-Z]{2}$/.test(cc||'')||!isFinite(s))return;const en=s+dur,on=en>=u-1800?1:0;
      let drop=null,val=null,base=null;
