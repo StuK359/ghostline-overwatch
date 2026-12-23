@@ -1,5 +1,7 @@
 // Ghostline: Global Overwatch Demo — snapshot refresher.
 // Usage: node refresh.js <previous snapshot.js or -> <output snapshot.js>
+// v2.1: reported-outage news watch (data.rep, hist.rep); if IODA fails and a Radar token is set, net outages come from Cloudflare Radar
+//   traffic anomalies; if OpenSky fails, aircraft are sampled around 59 major hubs (hist.airhub). IODA requests stay under its 5000 limit.
 // v1.8: adds the Apocalypse Early Warning System (ews, ewsh): business jets airborne against a forecast.
 // v1.7: records the count of red conflict hotspots (hist.cred) and the weighted count the heat index uses (hist.credw: US, Russia, India, Israel, China twice).
 // v1.6: adds confirmed outages from Cloudflare Radar (token from CF_RADAR_TOKEN or radar-token.txt; never written out).
@@ -21,6 +23,37 @@ const parseCE=(html,day)=>{const out=[];let cat='';const re=/<p>\s*<b>([^<]+)<\/
 const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const utc=s=>Date.parse(/Z$|[+-]\d\d:?\d\d$/.test(s)?s:s.replace(' ','T')+'Z');
 const clip=(s,n)=>{s=String(s==null?'':s).replace(/\s+/g,' ').trim();return s.length>n?s.slice(0,n-1)+'…':s};
+//<REP>
+/* Reported outages: a keyword watch over headlines the deck already carries (World Wire, AP, Wikipedia).
+   It is news, not measurement: matched on a headline's wording alone, shown as REPORTED, and never part of the heat index.
+   This block is the same, byte for byte, in index.html and refresh.js. */
+const REP_THING='(?:networks?|internet|web ?sites?|servers?|computers?|systems?|cloud|grids?|telecoms?|phone (?:lines|service|network)|mobile (?:network|service)|air traffic control|radar|communications?|satellites?|gps|data cent(?:er|re)s?|e-?mail|broadband|apps?|platforms?|services?)';
+const REP_STRONG=/\b(?:outages?|ground[- ]stop|knocked (?:offline|out of service)|taken offline|(?:network|internet|it|systems?|computer|communications?|telecoms?|power|grid) (?:failures?|collapses?|blackouts?|shutdowns?|meltdowns?)|(?:internet|communications|power|mobile|nationwide) blackouts?)\b/i;
+const REP_DOWN=new RegExp('\\b'+REP_THING+'\\b(?:\\W+[\\w’\']+){0,3}?\\W+(?:(?:goes|went|go|going|is|are|was|were|remains?|still) (?:down|offline|dark)|crash(?:es|ed))\\b','i');
+const REP_TECH=new RegExp('\\b(?:technical|technological|technology|it|computer|software|network) (?:glitch(?:es)?|snafus?|faults?|failures?|problems?|issues?|errors?|meltdowns?|disruptions?)\\b|\\b(?:disrupt(?:s|ed|ing|ion to|ions to)?|cripple[sd]?|paralyse[sd]?|paralyze[sd]?)\\b(?:\\W+[\\w’\']+){0,4}?\\W+'+REP_THING+'\\b','i');
+const REP_NOT=/\b(?:news|media|radio|tv|television|court|press) blackouts?\b|\bsolar\b|\bgeomagnetic\b/i;
+const REP_STOP={that:1,with:1,from:1,after:1,amid:1,over:1,into:1,says:1,said:1,have:1,this:1,will:1,been:1,were:1,their:1,about:1,what:1,when:1,more:1,than:1,could:1,would:1,down:1,goes:1,went:1,outage:1,outages:1,network:1,networks:1,system:1,systems:1,report:1,reports:1,sources:1,live:1,news:1,latest:1,update:1,updates:1,series:1,ground:1,stop:1,blackout:1,offline:1,failure:1,internet:1,power:1,service:1,classified:1,highly:1};
+const REP_COMMON={'#US':1,'#UK':1,'#EU':1,'#UN':1,'#AI':1,'#IT':1,'#TV':1,'#PM':1};
+const repHit=t=>{t=String(t||'');return!REP_NOT.test(t)&&(REP_STRONG.test(t)||REP_DOWN.test(t)||REP_TECH.test(t))};
+const repTok=s=>{const o={};String(s).replace(/\b[A-Z][A-Z&]{1,5}\b/g,m=>{o['#'+m]=1;return m});String(s).toLowerCase().replace(/[a-zÀ-ɏ]{4,}/g,m=>{if(!REP_STOP[m])o[m.replace(/(?:es|s)$/,'')]=1;return m});return o};
+/* two headlines are one story when they share a distinctive acronym (NSA, FAA), or two keywords */
+const repSame=(a,b)=>{let n=0,ac=0;for(const k in a)if(b[k]){if(k[0]==='#'){if(!REP_COMMON[k])ac++}else n++}return ac>0||n>=2};
+const repId=s=>{let h=5381;s=String(s);for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))>>>0;return h.toString(36)};
+const repDay=d=>Date.parse(String(d||'').replace(/_/g,' ')+' UTC');
+/* items: {id,t,day,tx,src,l}. Kept for 24 h after publication; a Wikipedia entry carries a day, not a time, and is kept for 48 h. */
+const repLive=(x,now)=>x&&isFinite(x.t)&&x.t<=now+6e5&&x.t>now-(x.day?1728e5:864e5);
+function repGroup(items,now){const seen={},its=items.filter(x=>repLive(x,now)&&!seen[x.id]&&(seen[x.id]=1)).sort((p,q)=>p.t-q.t),cl=[];
+  its.forEach(it=>{const k=repTok(it.tx),c=cl.find(c=>c.k.some(o=>repSame(o,k)));if(c){c.items.push(it);c.k.push(k)}else cl.push({id:it.id,items:[it],k:[k]})});
+  return cl.map(c=>{const dated=c.items.filter(x=>!x.day),pool=dated.length?dated:c.items,head=pool[pool.length-1],srcs=[];c.items.forEach(x=>{if(srcs.indexOf(x.src)<0)srcs.push(x.src)});
+    return{id:c.id,t:head.t,day:head.day?1:0,first:c.items[0].t,tx:head.tx,src:head.src,srcs,items:c.items.slice().reverse()}}).sort((p,q)=>q.t-p.t)}
+/* every matching headline in one reading of the three news feeds */
+const repScan=(w,a,n)=>{const o=[],nm={};if(w&&w.src)w.src.forEach(s=>{nm[s.slug]=s.name});
+  if(w&&w.items)w.items.forEach(x=>{if(repHit(x.t))o.push({id:x.s+x.p,t:x.p,tx:x.t,src:nm[x.s]||x.s,l:x.l||''})});
+  (a||[]).forEach(x=>{if(repHit(x.title))o.push({id:'ap'+x.t,t:x.t,tx:x.title,src:'AP',l:x.link||''})});
+  (n||[]).forEach(x=>{if(repHit(x.t))o.push({id:'wk'+repId(x.t),t:repDay(x.day),day:1,tx:x.t,src:'Wikipedia',l:'https://en.wikipedia.org/wiki/Portal:Current_events/'+encodeURIComponent(x.day)})});
+  return o};
+//</REP>
+let WIRE_ALL=null;   // every dated wire entry read this run, not only the 80 the deck keeps: the watch looks through all of them
 const FEEDS=[
  {id:'quakes',name:'USGS',every:60,url:'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson',
   parse:j=>j.features.map(f=>({m:f.properties.mag,place:f.properties.place||'unknown',t:f.properties.time,lon:f.geometry.coordinates[0],lat:f.geometry.coordinates[1],depth:f.geometry.coordinates[2],id:f.id,mt:f.properties.magType,felt:f.properties.felt||0,tsu:f.properties.tsunami?1:0,alert:f.properties.alert||'',sig:f.properties.sig,type:f.properties.type})).filter(q=>q.m!=null).sort((a,b)=>b.t-a.t).slice(0,150)},
@@ -119,6 +152,7 @@ const FEEDS=[
        all.push({s:slug,t:clip(title,200),l:/^https?:\/\/[^\s"'<>]+$/.test(link)?link:'',d:clip(un(tag(it,['description','summary','content:encoded'])),200),p:t})}
      src.push({slug,name,ok:1,status:'ok',n,newest,d24:all.filter(x=>x.s===slug&&x.p>now-864e5).length})}
    if(!all.length)throw new Error('no wire items');
+   WIRE_ALL=all;
    all.sort((a,b)=>b.p-a.p);const hours=[];for(let h=23;h>=0;h--)hours.push(all.filter(x=>x.p>now-(h+1)*36e5&&x.p<=now-h*36e5).length);
    return{items:all.slice(0,80),src,hours,total:all.length,day:all.filter(x=>x.p>now-864e5).length}}},
  /* Apocalypse Early Warning System (Kyle McDonald, MIT): business jets airborne against a forecast, every half hour.
@@ -130,7 +164,7 @@ const FEEDS=[
  {id:'ewsh',group:'ews',name:'Jet EWS 7 d',every:3600,snapOnly:true,url:'https://pub-49bb6a6f314c47be9b481c25e5f6ca9e.r2.dev/dashboard.json',
   parse:j=>{const a=j.trends.archive,n=a.c.length,k=Math.min(336,n),r=v=>v==null||!isFinite(v)?null:Math.round(v);if(k<48||a.p.length!==n)throw new Error('unexpected EWS archive');
    return{t1:Date.parse(j.current.asOf),step:18e5,c:a.c.slice(n-k).map(r),p:a.p.slice(n-k).map(r),fleet:+j.cohort.trackedCount||null}}},
- {id:'air',name:'OpenSky',every:0,url:null,parse:x=>x}
+ {id:'air',name:'Aircraft',every:0,url:null,parse:x=>x}
 ];
 
 
@@ -205,6 +239,29 @@ function radar(tok){
       link:/^https:\/\/(x\.com|twitter\.com|radar\.cloudflare\.com|blog\.cloudflare\.com)\/[^\s"'<>]*$/.test(l)?l:''}}).filter(x=>x.id&&isFinite(x.s)).sort((a,b)=>b.s-a.s).slice(0,30);
   return{days:14,open:items.filter(x=>x.e==null).length,items}}
 
+const radarTok=()=>{let t=process.env.CF_RADAR_TOKEN||'';if(!t)try{t=fs.readFileSync(path.join(__dirname,'radar-token.txt'),'utf8')}catch(e){}return t.trim()};
+/* ---------- net outages (Cloudflare Radar traffic anomalies) ----------
+   Radar's automatic detector: a country (LOCATION) or one network (AS) whose traffic falls well below its normal pattern. Grouped by country;
+   kept if ongoing or ended within 24 h. Radar gives no size for the drop, so drop is null; ver is 1 once Cloudflare has verified the anomaly.
+   Same token handling as radar(): it goes to curl on stdin only. */
+function anoms(tok){
+  const txt=cp.execFileSync('curl',['-sS','-f','-m','40','--connect-timeout','10','--compressed','-A',UA,'-K','-','https://api.cloudflare.com/client/v4/radar/traffic_anomalies?dateRange=2d&limit=500&format=json'],
+    {input:'header = "Authorization: Bearer '+tok.replace(/[^A-Za-z0-9_.\-]/g,'')+'"\n',encoding:'utf8',maxBuffer:16*1024*1024,stdio:['pipe','pipe','pipe']});
+  const j=JSON.parse(txt);if(!j.success||!j.result||!Array.isArray(j.result.trafficAnomalies))throw new Error('unexpected Radar answer');
+  const now=Date.now(),by={};
+  j.result.trafficAnomalies.forEach(x=>{const isAs=x.type==='AS',L=(isAs?x.asnDetails&&x.asnDetails.location:x.locationDetails)||{},cc=String(L.code||'').toUpperCase();
+    const s=Date.parse(x.startDate),en=x.endDate?Date.parse(x.endDate):NaN;if(!/^[A-Z]{2}$/.test(cc)||!isFinite(s))return;
+    const on=isFinite(en)?0:1;if(!on&&en<now-864e5)return;
+    const net=isAs&&x.asnDetails?clip(String(x.asnDetails.name||'Network')+' · AS'+String(x.asnDetails.asn||'').replace(/\D/g,''),60):'';
+    const c=by[cc]||(by[cc]={cc,name:clip(L.name||cc,40),ev:[]});
+    c.ev.push({src:isAs?'as':'loc',net,s,dur:Math.max(0,Math.round(((on?now:en)-s)/1000)),on,ver:x.status==='VERIFIED'?1:0,drop:null,val:null,base:null,
+      id:String(x.uuid||'').replace(/[^A-Za-z0-9-]/g,'').slice(0,40),ds:(x.visibleInDataSources||[]).map(v=>String(v).replace(/[^A-Za-z0-9_]/g,'')).slice(0,4)})});
+  const rank=(a,b)=>b.on-a.on||b.ver-a.ver||(a.src==='loc'?0:1)-(b.src==='loc'?0:1)||(b.s+b.dur*1000)-(a.s+a.dur*1000);
+  const list=Object.values(by).map(c=>{c.ev.sort(rank);const p=c.ev[0];
+    return{cc:c.cc,name:c.name,on:p.on,src:p.src,net:p.net,s:p.s,dur:p.dur,ver:p.ver,drop:null,val:null,base:null,n:c.ev.length,al:c.ev.length,ev:c.ev.slice(0,6)}});
+  list.sort(rank);
+  return{at:now,by:'radar',on:list.filter(x=>x.on).length,big:list.filter(x=>x.on&&x.ver).length,list:list.slice(0,60)}}
+
 const [prevPath,outPath]=process.argv.slice(2);
 let prev={at:0,ats:{},data:{},fails:{},hist:{}};
 try{if(prevPath&&prevPath!=='-'){const t=fs.readFileSync(prevPath,'utf8');const p=JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1));prev={at:p.at||0,ats:p.ats||{},data:p.data||{},fails:p.fails||{},hist:p.hist||{}}}}catch(e){console.log('no usable previous snapshot:',e.message)}
@@ -220,15 +277,43 @@ for(const f of FEEDS){if(!f.url&&!f.load)continue;
   try{let d;if(f.load)d=await f.load(u=>JSON.parse(get(u)),(u,ua)=>get(u,ua));else{const t=get(typeof f.url==='function'?f.url():f.url);d=f.parse(f.text?t:JSON.parse(t))}
     if(d==null||(typeof d==='object'&&'h' in d&&!isFinite(d.h)))throw new Error('empty');data[f.id]=d;ats[f.id]=Date.now();ok.push(f.id)}
   catch(e){bad.push(f.id);keep(f.id)}}
-try{const a=JSON.parse(get('https://opensky-network.org/api/states/all'));const up=a.states.filter(s=>s[5]!=null&&s[6]!=null&&!s[8]);const k=Math.ceil(up.length/1400);
-  data.air={count:up.length,pts:up.filter((_,i)=>i%k===0).map(s=>[+s[5].toFixed(1),+s[6].toFixed(1)])};ats.air=Date.now();ok.push('air')}catch(e){bad.push('air');keep('air')}
+try{const a=JSON.parse(get('https://opensky-network.org/api/states/all'));const up=a.states.filter(s=>s[5]!=null&&s[6]!=null&&!s[8]);if(!up.length)throw new Error('no aircraft');const k=Math.ceil(up.length/1400);
+  data.air={count:up.length,pts:up.filter((_,i)=>i%k===0).map(s=>[+s[5].toFixed(1),+s[6].toFixed(1)])};ats.air=Date.now();ok.push('air')}catch(e){
+ // OpenSky did not answer (it refuses many cloud addresses): sample one 250 nm circle around each major hub from adsb.fi,
+ // adsb.lol if a tile fails. Partial by design. adsb.fi asks for at most one request a second; the pass is capped at two minutes.
+ const AIR_TILES=[[47.5,-122.3],[37.6,-122.4],[34,-118],[33.4,-112],[39.8,-104.7],[32.9,-97],[44.9,-93.2],[41.9,-87.9],[33.6,-84.4],[25.8,-80.3],[38.9,-77],[40.7,-74],[43.7,-79.6],[44,-71],[19.4,-99.1],
+ [4.7,-74.1],[-12,-77.1],[-23.4,-46.5],[-34.8,-58.5],[-33.4,-70.8],
+ [51.5,-0.5],[49,2.5],[40.5,-3.6],[38.8,-9.1],[50,8.6],[43.5,11],[48.1,16.6],[52.2,21],[56,11],[59.6,17.9],[41.3,28.7],[38,23.9],[55.9,37.4],
+ [25.3,55.4],[24.9,46.7],[31,33],[35.4,51.2],[-26.1,28.2],[-1.3,36.9],[6.6,3.3],
+ [28.6,77.1],[19.1,72.9],[13,78.5],[22.6,88.4],[13.7,100.7],[1.4,104],[-6.1,106.7],[22.3,113.9],[31.1,121.8],[40,116.6],[30.6,104],[37.5,126.5],[35.6,139.8],[14.5,121],[25.1,121.2],
+ [-33.9,151.2],[-37.7,144.8],[-27.4,153.1],[-37,174.8]];
+ try{const one=u=>JSON.parse(cp.execFileSync('curl',['-sS','-f','-m','15','--connect-timeout','8','--compressed','-A',UA,u],{encoding:'utf8',maxBuffer:32*1024*1024,stdio:['ignore','pipe','pipe']}));
+  const seen=new Map(),tA=Date.now();let okT=0,fi=0,lol=0;
+  for(const [la,lo] of AIR_TILES){if(Date.now()-tA>12e4)break;let list=null;
+    try{list=one('https://opendata.adsb.fi/api/v2/lat/'+la+'/lon/'+lo+'/dist/250').aircraft;fi++}
+    catch(e){try{list=one('https://api.adsb.lol/v2/point/'+la+'/'+lo+'/250').ac;lol++}catch(e2){}}
+    if(Array.isArray(list)){okT++;for(const a of list)if(a&&a.hex&&a.lat!=null&&a.lon!=null&&a.alt_baro!=='ground')seen.set(a.hex,[+(+a.lon).toFixed(1),+(+a.lat).toFixed(1)])}
+    sleep(1050)}
+  if(okT<AIR_TILES.length*.7||!seen.size)throw new Error('air tiles '+okT+'/'+AIR_TILES.length);
+  const up=[...seen.values()],k=Math.ceil(up.length/1400);
+  data.air={count:up.length,pts:up.filter((_,i)=>i%k===0),src:lol>fi?'adsb.lol':'adsb.fi',tiles:okT,of:AIR_TILES.length};ats.air=Date.now();ok.push('air');console.log('air: '+up.length+' aircraft, '+okT+'/'+AIR_TILES.length+' tiles (adsb.fi '+fi+', adsb.lol '+lol+')')}catch(e2){console.log('air: '+String(e2.message||e2).split('\n')[0].slice(0,120));bad.push('air');keep('air')}}
 // Conflicts: GDELT 2.0 event exports (one file per 15 minutes, machine-coded from world news), the latest 24 hours.
 // Files are cached beside this script, so after the first run each refresh downloads only the few new ones.
 try{data.conflict=conflicts();ats.conflict=Date.now();ok.push('conflict')}catch(e){console.log('conflict: '+String(e.message||e).split('\n')[0].slice(0,160));bad.push('conflict');keep('conflict')}
 // Confirmed outages: Cloudflare Radar. With no token this feed is skipped, keeps its last reading and is not counted as a failure.
-{let tok=process.env.CF_RADAR_TOKEN||'';if(!tok)try{tok=fs.readFileSync(path.join(__dirname,'radar-token.txt'),'utf8')}catch(e){}tok=tok.trim();
+{const tok=radarTok();
  if(!tok){keep('radar');console.log('radar: no token, skipped')}
  else try{data.radar=radar(tok);ats.radar=Date.now();ok.push('radar')}catch(e){console.log('radar: '+String(e.stderr||e.message||e).split(tok).join('***').split('\n')[0].slice(0,160));bad.push('radar');keep('radar')}}
+// IODA failed: use Radar's traffic anomalies when there is a token, and leave the failure streak on record only if both failed.
+if(bad.includes('outage')){const tok=radarTok();if(tok)try{data.outage=anoms(tok);ats.outage=Date.now();bad.splice(bad.indexOf('outage'),1);ok.push('outage');console.log('outage: IODA failed, used Cloudflare Radar anomalies')}catch(e){console.log('outage fallback: '+String(e.stderr||e.message||e).split(tok).join('***').split('\n')[0].slice(0,160))}}
+// Reported outages: this run's matches added to the ones already kept; each stays 24 h after publication (Wikipedia entries 48 h).
+// Not a feed: nothing is fetched, it cannot fail a run, and on any error the previous list is kept.
+try{const old=(prev.data.rep&&Array.isArray(prev.data.rep.items))?prev.data.rep.items:[],seen={},clipL=u=>/^https?:\/\/[^\s"'<>]{1,600}$/.test(String(u||''))?String(u):'';
+  const got=repScan(ok.includes('wire')&&WIRE_ALL?{items:WIRE_ALL,src:data.wire.src}:data.wire,data.ap,data.news);
+  const items=got.concat(old).filter(x=>x&&typeof x.id==='string'&&typeof x.tx==='string'&&repLive(x,now)&&!seen[x.id]&&(seen[x.id]=1)).sort((p,q)=>q.t-p.t).slice(0,80)
+    .map(x=>({id:x.id.slice(0,40),t:x.t,day:x.day?1:0,tx:clip(x.tx,240),src:clip(x.src,24),l:clipL(x.l)}));
+  data.rep={items,stories:repGroup(items,now).length};ats.rep=now;console.log('rep: '+items.length+' headlines, '+data.rep.stories+' stories')}
+catch(e){console.log('rep: '+String(e.message||e).slice(0,160));keep('rep')}
 const fails={};bad.forEach(id=>{fails[id]=(prev.fails[id]||0)+1});
 console.log('OK '+ok.length+' feeds');console.log('FAILED '+bad.length+(bad.length?': '+bad.map(id=>id+(fails[id]>1?' (x'+fails[id]+' in a row)':'')).join(' '):''));
 if(ok.length<10){console.log('TOO FEW FEEDS - DO NOT PUBLISH (nothing written)');process.exit(2)}
@@ -243,11 +328,12 @@ if(fresh('wind'))put('wind',data.wind.speed);
 if(fresh('mag')){put('bt',data.mag.bt);put('bz',data.mag.bz)}
 if(fresh('nws')){put('land',data.nws.land);put('alerts',data.nws.total)}
 if(fresh('quakes')){put('quakes',data.quakes.length);put('qmax',data.quakes.reduce((a,q)=>q.m>a?q.m:a,0))}
-if(fresh('air'))put('air',data.air.count);
+if(fresh('air'))put(data.air.src?'airhub':'air',data.air.count);
 if(fresh('kev'))put('kev',data.kev.count);
 if(fresh('eonet'))put('eonet',data.eonet.length);
-if(fresh('outage')){put('outs',data.outage.on);put('outbig',data.outage.big)}
+if(fresh('outage')&&data.outage.by!=='radar'){put('outs',data.outage.on);put('outbig',data.outage.big)}
 if(fresh('radar'))put('radopen',data.radar.open);
+if(data.rep&&ats.rep===now)put('rep',data.rep.stories);
 if(fresh('wire'))put('wire',data.wire.hours[data.wire.hours.length-1]);
 if(fresh('conflict')){put('cspots',data.conflict.spots.length);put('carts',data.conflict.articles);{const r=data.conflict.spots.filter(s=>s.heavy&&s.a>=4||s.a>=12);put('cred',r.length);put('credw',r.length+r.filter(s=>['US','RS','IN','IS','CH'].includes(s.cc)).length)}}
 if(fresh('dshield'))put('attacks',data.dshield.pts.reduce((a,p)=>a+p.attacks,0));

@@ -113,21 +113,28 @@ hud-panel{min-width:0;min-height:0}
 .nw{display:block;padding:4px 0;border-bottom:1px solid var(--hud-line-soft);font-size:9.5px;line-height:1.35}
 .nw span.x{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .nw .tag{margin-right:6px}
-hud-log .ln .ts{flex:none;white-space:nowrap}
 hud-log .ln span:last-child{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+hud-log .ln span:first-child{white-space:nowrap;flex:none}   /* a long headline must not squeeze the timestamp onto two lines */
 
 /* kit workaround, as on the Crash Watch page: hud-meter writes its unlit colour as a fill attribute, which the kit's own
    .hud-fill class rule outranks, so every segment drew lit whatever the value. Honour the attribute. */
 #stage hud-meter rect.hud-fill[fill="var(--hud-line)"]{fill:var(--hud-line)}
 #stage hud-meter[data-state] rect.hud-fill{stroke:none}
-/* bay 4 · the market (Crash Watch): one border around the whole bay, with its name set into the top edge */
-#bay4,#bay5{position:relative;border:1px solid var(--hud-halo-dim);padding:12px 8px 8px}
+/* bays 1-5: one border around the whole bay, with its name set into the top edge (bays 4 and 5 first; bays 1-3 since 2026-11-20) */
+#bay1,#bay2,#bay3,#bay4,#bay5{position:relative;border:1px solid var(--hud-halo-dim);padding:12px 8px 8px}
+/* bays 1-3 were laid out to the pixel for a 700 / 960 / 700 x 558 box with no room to spare, and the border and padding take 18 x 22 of it.
+   .fit keeps that layout at its original size and draws it scaled into the 682 / 942 / 682 x 536 box left inside the border,
+   so nothing reflows or clips. Taps and drags already measure in screen pixels (the whole stage is scaled the same way). */
+.fit{position:absolute;left:8px;top:12px;height:558px;transform-origin:0 0}
+#bay1>.fit,#bay3>.fit{width:700px;transform:scale(.974286,.960573)}
+#bay2>.fit{width:960px;transform:scale(.98125,.960573)}
 .bay>.grp{position:absolute;top:-7px;left:14px;padding:0 8px;background:var(--hud-void);font:600 10px/1.2 var(--hud-face);letter-spacing:.2em;color:var(--hud-ink);white-space:nowrap}
 .bay>.grp i{font-style:normal;color:var(--hud-halo)}
-/* bay 5 · World Wire, after wire2.html: the kit's tokens retargeted to the wire's amber-on-slate plate inside this bay only,
+/* bay 5 · World Wire, after wire2.html: the kit's tokens retargeted inside this bay only. wire2's plate was blue-slate; since 2026-11-20
+   it is amber throughout, each shade matched to the slate one's luminance so every contrast ratio is unchanged,
    then the same parts in the same order: headline tape, filter + source chips, wire log by hour, and the instrument rail
    (wire rate, origin globe, sources, sync). Every colour is still a --hud-* token. */
-#bay5{--hud-void:#10151c;--hud-plate:#131a23;--hud-panel:#161d26;--hud-line:#2a3542;--hud-line-soft:#1e2731;--hud-ink:#dde3ea;--hud-mute:#8a95a1;--hud-halo:#f2a33c;--hud-halo-dim:#a06a22;background:var(--hud-void);color:var(--hud-ink)}
+#bay5{--hud-void:#1a140a;--hud-plate:#20190d;--hud-panel:#231b0e;--hud-line:#423216;--hud-line-soft:#302412;--hud-ink:#ffde9d;--hud-mute:#b48e49;--hud-halo:#f2a33c;--hud-halo-dim:#a06a22;background:var(--hud-void);color:var(--hud-ink)}
 #ww_top{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center}
 /* bay 6 · LOLA: perception (camera, microphone, this deck's own snapshot), its world model, and the self-improvement loop.
    Everything comes from Lola's local status API (default http://127.0.0.1:8078/api/status), read by lola.js. */
@@ -225,7 +232,9 @@ hud-panel.tile hud-readout .d{color:var(--hud-mute)}
 #stage [data-d]:focus-visible,#dr [data-d]:focus-visible,#dr button:focus-visible{outline:1px solid var(--hud-halo);outline-offset:1px}
 hud-panel[data-d]>.hud-panel-bar:hover .id,hud-panel[data-d]>.hud-panel-bar:hover span:first-child{color:var(--hud-halo)}
 hud-panel[data-d]>.hud-panel-bar .id::after{content:" ▸";color:var(--hud-halo-dim)}
-hud-globe{cursor:grab}
+/* amber globes: <hud-globe> paints its far graticule in --hud-line, near graticule and rim in --hud-mute, land and labels in --hud-ink,
+   read from the element itself, so retargeting them here recolours the three globes and nothing else. Spikes keep halo / warn / crit. */
+hud-globe{cursor:grab;--hud-line:#34260f;--hud-mute:#966e25;--hud-ink:#ffcf73}
 #mapwrap{cursor:crosshair}
 .ov [data-d]{pointer-events:auto}
 #dr{position:fixed;inset:0;z-index:20;background:rgba(11,9,16,.74)}
@@ -268,19 +277,44 @@ hud-globe{cursor:grab}
 #drf a{color:var(--hud-ink);border-bottom:1px solid var(--hud-line)}
 #drf a:hover{color:var(--hud-halo)}
 #drf[hidden]{display:none}
+
+/* micrographics layer (2026-12-05): glyphs from Micrographics Vol.1, inlined as masks so every one takes its colour from the
+   HUD-KIT tokens (amber inside bay 5 automatically). All are decoration: aria-hidden, no pointer events, and placed only where
+   the pixel-tight layout has room — the header's free span, the bay title edge, and the bay borders themselves. */
+:root{--mg-c74:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 161.58 73.01'><circle cx='159' cy='70.42' r='2.58'/><circle cx='159' cy='2.68' r='2.58'/><circle cx='84.84' cy='70.42' r='2.58'/><circle cx='84.84' cy='2.68' r='2.58'/><path d='M126.83,71.08c-20.57,0-37.13-16.88-35.66-37.06,1.21-16.55,16.81-31.27,33.95-32.05,11.62-.53,22.09,4.35,28.99,12.24.25.28.61.45.99.45h0c1.01,0,1.64-1.06,1.14-1.9l-6.44-10.79c-.72-1.21-2.06-1.96-3.51-1.96h-38.9c-1.44,0-2.79.75-3.51,1.96l-17.19,28.79c-.37.62-1.04,1-1.78,1-.74,0-1.41-.37-1.78-1L65.92,1.96c-.72-1.21-2.07-1.96-3.51-1.96H23.5c-1.44,0-2.79.75-3.51,1.96L.54,34.54c-.72,1.21-.72,2.71,0,3.92l19.45,32.58c.72,1.21,2.07,1.96,3.51,1.96h38.9c1.44,0,2.79-.75,3.51-1.96l17.19-28.79c.37-.62,1.04-1,1.78-1,.74,0,1.41.37,1.78,1l17.19,28.79c.72,1.21,2.07,1.96,3.51,1.96h38.9c1.45,0,2.79-.75,3.51-1.96l6.45-10.8c.5-.84-.13-1.9-1.13-1.9h0c-.38,0-.74.17-.99.45-6.56,7.5-16.36,12.28-27.29,12.28ZM78.5,40.26c-1.76,16.03-15.09,28.92-31.66,30.62-22.75,2.33-41.84-16.13-39.43-38.13C9.17,16.72,22.5,3.83,39.07,2.13,61.83-.2,80.91,18.25,78.5,40.26Z'/></svg>");--mg-c33:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 328.73 11.04'><g fill='none' stroke='%23000' stroke-miterlimit='10' stroke-width='.75'><path d='M.38 5.52H328.36'/><path d='M0.38 0V11.04'/><path d='M65.97 0V11.04'/><path d='M131.57 0V11.04'/><path d='M197.16 0V11.04'/><path d='M262.76 0V11.04'/><path d='M328.36 0V11.04'/><path d='M0.38 3.65V7.38'/><path d='M22.24 3.65V7.38'/><path d='M44.11 3.65V7.38'/><path d='M65.97 3.65V7.38'/><path d='M87.84 3.65V7.38'/><path d='M109.7 3.65V7.38'/><path d='M131.57 3.65V7.38'/><path d='M153.43 3.65V7.38'/><path d='M175.3 3.65V7.38'/><path d='M197.16 3.65V7.38'/><path d='M219.03 3.65V7.38'/><path d='M240.89 3.65V7.38'/><path d='M262.76 3.65V7.38'/><path d='M284.62 3.65V7.38'/><path d='M306.49 3.65V7.38'/><path d='M328.35 3.65V7.38'/></g></svg>");--mg-c140:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 143.52 17.55'><path d='M142.24,14.93l-5.63-5.63c-.29-.29-.29-.77,0-1.06l5.63-5.63c.47-.47,1.28-.14,1.28.53v11.26c0,.67-.81,1-1.28.53Z'/><path d='M140.91,1.28l-5.63,5.63c-.29.29-.77.29-1.06,0l-5.63-5.63c-.47-.47-.14-1.28.53-1.28h11.26c.67,0,1,.81.53,1.28Z'/><path d='M127.25,2.62l5.63,5.63c.29.29.29.77,0,1.06l-5.63,5.63c-.47.47-1.28.14-1.28-.53V3.15c0-.67.81-1,1.28-.53Z'/><path d='M128.59,16.27l5.63-5.63c.29-.29.77-.29,1.06,0l5.63,5.63c.47.47.14,1.28-.53,1.28h-11.26c-.67,0-1-.81-.53-1.28Z'/><circle cx='96.08' cy='8.78' r='1.5'/><circle cx='103.36' cy='8.78' r='1.5'/><circle cx='110.63' cy='8.78' r='1.5'/><path fill='none' stroke='%23000' stroke-miterlimit='10' stroke-width='.75' d='M75.51 8.77H1.53'/><circle cx='75.43' cy='8.77' r='1.61'/><circle cx='1.61' cy='8.77' r='1.61'/></svg>");--mg-c13:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 90.22 5.94'><circle cx='2.97' cy='2.97' r='2.97'/><ellipse cx='15.32' cy='2.97' rx='2.66' ry='2.97'/><ellipse cx='27.67' cy='2.97' rx='2.35' ry='2.97'/><ellipse cx='40.02' cy='2.97' rx='2.04' ry='2.97'/><ellipse cx='52.37' cy='2.97' rx='1.73' ry='2.97'/><ellipse cx='64.72' cy='2.97' rx='1.42' ry='2.97'/><ellipse cx='77.07' cy='2.97' rx='1.1' ry='2.97'/><ellipse cx='89.42' cy='2.97' rx='.79' ry='2.97'/></svg>");--mg-c2:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 129.82 25.31'><circle cx='126.67' cy='22.16' r='3.16'/><circle cx='107.67' cy='22.16' r='3.16'/><circle cx='98.16' cy='22.16' r='3.16'/><circle cx='79.16' cy='22.16' r='3.16'/><circle cx='69.66' cy='22.16' r='3.16'/><circle cx='60.16' cy='22.16' r='3.16'/><circle cx='31.66' cy='22.16' r='3.16'/><circle cx='22.16' cy='22.16' r='3.16'/><circle cx='3.16' cy='22.16' r='3.16'/><circle cx='126.67' cy='12.66' r='3.16'/><circle cx='117.17' cy='12.66' r='3.16'/><circle cx='107.67' cy='12.66' r='3.16'/><circle cx='88.66' cy='12.66' r='3.16'/><circle cx='79.16' cy='12.66' r='3.16'/><circle cx='60.16' cy='12.66' r='3.16'/><circle cx='50.66' cy='12.66' r='3.16'/><circle cx='41.16' cy='12.66' r='3.16'/><circle cx='41.16' cy='22.16' r='3.16'/><circle cx='22.16' cy='12.66' r='3.16'/><circle cx='3.16' cy='12.66' r='3.16'/><circle cx='117.17' cy='3.16' r='3.16'/><circle cx='98.16' cy='3.16' r='3.16'/><circle cx='88.66' cy='3.16' r='3.16'/><circle cx='69.66' cy='3.16' r='3.16'/><circle cx='50.66' cy='3.16' r='3.16'/><circle cx='31.66' cy='3.16' r='3.16'/><circle cx='22.16' cy='3.16' r='3.16'/><circle cx='12.66' cy='3.16' r='3.16'/></svg>");--mg-c3:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 25.72 25.72'><rect x='4.63' y='-1.92' width='2.6' height='15.7' rx='1.3' transform='translate%28-2.46 5.93%29 rotate%28-45%29'/><rect x='18.49' y='11.94' width='2.6' height='15.7' rx='1.3' transform='translate%28-8.2 19.79%29 rotate%28-45%29'/><rect x='4.63' y='11.94' width='2.6' height='15.7' rx='1.3' transform='translate%28-3.87 37.97%29 rotate%28-135%29'/><rect x='18.49' y='-1.92' width='2.6' height='15.7' rx='1.3' transform='translate%2829.59 24.12%29 rotate%28-135%29'/></svg>");--mg-c150:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 21.44 21.44'><g fill='none' stroke='%23000' stroke-miterlimit='10' stroke-width='1.1'><circle cx='10.72' cy='10.72' r='10.2'/><ellipse cx='10.72' cy='10.72' rx='5.17' ry='10.2'/><ellipse cx='10.72' cy='10.72' rx='10.2' ry='5.17'/><path d='M10.72 .5V20.94M.5 10.72H20.94'/></g></svg>");--mg-c12:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 75.83 75.83'><g fill='none' stroke='%23000' stroke-miterlimit='10' stroke-width='4'><path d='M37.91 75.83L37.91 59.09'/><path d='M23.4 72.94L29.81 57.48'/><path d='M11.1 64.72L22.94 52.89'/><path d='M2.89 52.42L18.35 46.02'/><path d='M0 37.91L16.74 37.91'/><path d='M2.89 23.4L18.35 29.81'/><path d='M11.1 11.1L22.94 22.94'/><path d='M23.4 2.89L29.81 18.35'/><path d='M37.91 0L37.91 16.74'/><path d='M52.42 2.89L46.02 18.35'/><path d='M64.72 11.1L52.89 22.94'/><path d='M72.94 23.4L57.48 29.81'/><path d='M75.83 37.91L59.09 37.91'/><path d='M72.94 52.42L57.48 46.02'/><path d='M64.72 64.72L52.89 52.89'/><path d='M52.42 72.94L46.02 57.48'/></g></svg>");--mg-c7:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 49.27 71.53'><rect x='0' y='65.26' width='13.23' height='6.27' rx='3.14'/><rect x='0' y='57.1' width='22.24' height='6.27' rx='3.14'/><rect x='0' y='48.94' width='31.25' height='6.27' rx='3.14'/><rect x='0' y='40.79' width='40.26' height='6.27' rx='3.14'/><rect x='0' y='32.63' width='49.27' height='6.27' rx='3.14'/><rect x='0' y='24.47' width='40.26' height='6.27' rx='3.14'/><rect x='0' y='16.31' width='31.25' height='6.27' rx='3.14'/><rect x='0' y='8.16' width='22.24' height='6.27' rx='3.14'/><rect x='0' y='0' width='13.23' height='6.27' rx='3.14'/></svg>");--mg-c128:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40.39 71.53'><rect x='30.29' y='0.5' width='9.6' height='5.5' rx='2.75'/><rect x='20.2' y='9.25' width='19.7' height='5.5' rx='2.75'/><rect x='0' y='18.01' width='39.9' height='5.5' rx='2.75'/><rect x='0' y='48.01' width='39.9' height='5.5' rx='2.75'/><rect x='20.2' y='56.77' width='19.7' height='5.5' rx='2.75'/><rect x='30.29' y='65.52' width='9.6' height='5.5' rx='2.75'/></svg>");}
+.mg{display:inline-block;flex:none;pointer-events:none;background-color:var(--hud-halo-dim);-webkit-mask:var(--g) center/contain no-repeat;mask:var(--g) center/contain no-repeat}
+.mg.hi{background-color:var(--hud-halo)}
+#head .logo{width:72px;height:32px;--g:var(--mg-c74);margin-right:-14px}
+#hrule{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:12px;height:20px;opacity:.9}
+#hrule .dots{width:52px;height:3.5px;--g:var(--mg-c13);transform:scaleX(-1)}
+#hrule .rule{flex:1 1 0;min-width:0;height:7px;--g:var(--mg-c33);-webkit-mask:var(--g) left center/auto 7px repeat-x;mask:var(--g) left center/auto 7px repeat-x;background-color:var(--hud-line)}
+#hrule .field{width:66px;height:13px;--g:var(--mg-c2)}
+#hrule .trace{width:82px;height:10px;--g:var(--mg-c140)}
+.bay>.grp .gi{width:9px;height:9px;margin-right:7px;vertical-align:-1px}
+#bay1 .gi{--g:var(--mg-c3)}#bay2 .gi{--g:var(--mg-c150)}#bay3 .gi{--g:var(--mg-c12)}#bay4 .gi{--g:var(--mg-c7);transform:rotate(-90deg)}#bay5 .gi{--g:var(--mg-c128)}
+#bay1::before,#bay2::before,#bay3::before,#bay4::before,#bay5::before{content:"";position:absolute;top:-6px;right:12px;width:86px;height:11px;background:var(--hud-void);pointer-events:none}
+#bay1::after,#bay2::after,#bay3::after,#bay4::after,#bay5::after{content:"";position:absolute;top:-5px;right:18px;width:74px;height:9px;pointer-events:none;background-color:var(--hud-halo-dim);
+  -webkit-mask:var(--mg-c140) center/contain no-repeat;mask:var(--mg-c140) center/contain no-repeat}
+.bay>.floor{position:absolute;left:22px;right:22px;bottom:-3.5px;height:6px;opacity:.75;--g:var(--mg-c33);-webkit-mask:var(--g) left center/auto 6px repeat-x;mask:var(--g) left center/auto 6px repeat-x}
+#drbox .drh .mk{width:5.2em;height:.64em;--g:var(--mg-c140);transform:scaleX(-1)}
 </style>
 </head>
 <body>
 <div id="vp"><div id="sizer"><div id="stage">
 
 <header id="head">
+  <i class="mg hi logo" aria-hidden="true"></i>
   <div class="brand" data-d="about"><b>GHOSTLINE<i>//GLOBAL OVERWATCH</i></b><span>Demo · street-level signals, market stress + news wire deck · built on ORBIT / HUD-KIT · every reading is a real public feed</span></div>
   <div id="link" data-d="uplink"><div class="st" id="linkst">BOOTING</div><div class="ex" id="linkex"></div></div>
+  <div id="hrule" aria-hidden="true"><i class="mg dots"></i><i class="mg rule"></i><i class="mg field"></i><i class="mg trace"></i></div>
   <div class="clocks" id="clocks" data-d="chrono"></div>
 </header>
 
 <!-- BAY 1 · THE NET -->
-<section class="bay" style="grid-template-rows:194px 356px">
+<section class="bay" id="bay1">
+  <div class="grp"><i class="mg hi gi" aria-hidden="true"></i>THE NET <i>// EXPLOITS · DARKNET · ATTACKS · OUTAGES</i></div>
+  <i class="mg floor" aria-hidden="true"></i>
+  <div class="bay fit" style="grid-template-rows:194px 356px">
   <div class="split" style="grid-template-columns:430px 1fr">
     <hud-panel label="EXPLOITED IN THE WILD" tag="CISA KEV" id="p_kev" data-d="kevs"><div id="kev" class="lst kev"></div></hud-panel>
     <hud-panel label="DARKNET + CHAIN" tag="TOR · MEMPOOL" data-d="dark">
@@ -307,11 +341,15 @@ hud-globe{cursor:grab}
       <hud-panel label="NET OUTAGES" tag="IODA · 24H" id="p_out" data-d="outs"><div id="out" class="lst out"></div></hud-panel>
     </div>
   </div>
+  </div>
 </section>
 
 <!-- BAY 2 · THE WORLD -->
-<section class="bay" style="grid-template-rows:410px 140px">
-  <hud-panel label="GLOBAL EVENT SURFACE" tag="USGS · NASA EONET · ISS · OPENSKY · TAP A MARK" data-d="map">
+<section class="bay" id="bay2">
+  <div class="grp"><i class="mg hi gi" aria-hidden="true"></i>THE WORLD <i>// EVENT SURFACE · STREAM · HEAT INDEX</i></div>
+  <i class="mg floor" aria-hidden="true"></i>
+  <div class="bay fit" style="grid-template-rows:410px 140px">
+  <hud-panel label="GLOBAL EVENT SURFACE" tag="USGS · NASA EONET · ISS · ADS-B · TAP A MARK" data-d="map">
     <div id="mapwrap"><canvas id="mapA" width="2325" height="898"></canvas><canvas id="mapB" width="2325" height="898"></canvas>
       <div class="legend"><span data-d="quakes"><i style="background:var(--hud-crit);border-radius:50%"></i>Quake M2.5+</span><span data-d="eos:wildfires"><i style="background:var(--hud-warn)"></i>Wildfire</span><span data-d="eos:other"><i style="background:var(--hud-ink)"></i>Storm / volcano / other</span><span data-d="iss"><i style="background:var(--hud-halo);border-radius:50%"></i>ISS + subsolar point</span><span id="airleg" data-d="air"></span></div>
     </div>
@@ -323,10 +361,14 @@ hud-globe{cursor:grab}
       <div class="heat"><hud-load-ring data-d="heat" id="ring" label="HEAT" warn="0.5" crit="0.75" style="--hud-mark-max:88px"></hud-load-ring><div id="parts"></div></div>
     </hud-panel>
   </div>
+  </div>
 </section>
 
 <!-- BAY 3 · SKY AND GROUND -->
-<section class="bay" style="grid-template-rows:176px 170px 196px">
+<section class="bay" id="bay3">
+  <div class="grp"><i class="mg hi gi" aria-hidden="true"></i>SKY + GROUND <i>// SPACE WEATHER · SEISMIC · ORBITAL · CONFLICT · HAZARDS</i></div>
+  <i class="mg floor" aria-hidden="true"></i>
+  <div class="bay fit" style="grid-template-rows:176px 170px 196px">
   <div class="split" style="grid-template-columns:250px 1fr">
     <hud-panel label="GEOMAGNETIC KP" tag="NOAA SWPC" data-d="kp">
       <hud-dial id="d_kp" label="PLANETARY KP NOW" max="9" warn="0.556" crit="0.778" style="--hud-mark-max:84px"></hud-dial>
@@ -374,11 +416,13 @@ hud-globe{cursor:grab}
       <div id="eo" class="chips" style="margin:8px 0 0"></div>
     </hud-panel>
   </div>
+  </div>
 </section>
 
 <!-- BAY 4 · THE MARKET (Crash Watch) -->
 <section class="bay" id="bay4" style="grid-template-rows:144px minmax(0,1fr)">
-  <div class="grp">CRASH WATCH <i>// U.S. EQUITY STRESS</i></div>
+  <div class="grp"><i class="mg hi gi" aria-hidden="true"></i>CRASH WATCH <i>// U.S. EQUITY STRESS</i></div>
+  <i class="mg floor" aria-hidden="true"></i>
   <div class="split" style="grid-template-columns:190px 1fr 200px">
     <hud-panel label="COMPOSITE" tag="AVG" id="p_cwcomp" data-d="crash"><div id="cw_comp"></div></hud-panel>
     <hud-panel label="COMPOSITE STRESS TREND" tag="ALL READING DATES" id="p_cwtrend" data-d="crash"><div id="cw_trend"></div></hud-panel>
@@ -389,7 +433,8 @@ hud-globe{cursor:grab}
 
 <!-- BAY 5 · WORLD WIRE (after wire2.html) -->
 <section class="bay" id="bay5" style="grid-template-rows:20px 22px minmax(0,1fr)">
-  <div class="grp">WORLD WIRE <i>// LIVE · CHRONOLOGICAL · NO ALGORITHM</i></div>
+  <div class="grp"><i class="mg hi gi" aria-hidden="true"></i>WORLD WIRE <i>// LIVE · CHRONOLOGICAL · NO ALGORITHM</i></div>
+  <i class="mg floor" aria-hidden="true"></i>
   <div id="ww_top">
     <div class="tape" aria-hidden="true" data-d="wire"><div class="row" id="ww_tape">Awaiting wire…</div></div>
     <hud-status id="ww_link" data-d="feed:wire" label="LINK" meta="AWAITING" state="warn"></hud-status>
@@ -529,7 +574,7 @@ hud-globe{cursor:grab}
 <footer id="foot"></footer>
 </div></div></div>
 <button id="modebtn" type="button">PAN</button>
-<div id="dr" hidden><div id="drbox" role="dialog" aria-modal="true" aria-labelledby="drt"><div class="drh"><button type="button" id="drback">◂ Back</button><h2 id="drt"></h2><span class="tg" id="drtag"></span><button type="button" id="drx">Close ✕</button></div><div id="drb"></div><div id="drf"></div></div></div>
+<div id="dr" hidden><div id="drbox" role="dialog" aria-modal="true" aria-labelledby="drt"><div class="drh"><button type="button" id="drback">◂ Back</button><i class="mg mk" aria-hidden="true"></i><h2 id="drt"></h2><span class="tg" id="drtag"></span><button type="button" id="drx">Close ✕</button></div><div id="drb"></div><div id="drf"></div></div></div>
 
 <script src="hud-kit.js"></script>
 <script src="snapshot.js"></script>
@@ -652,7 +697,7 @@ const FEEDS=[
  {id:'ewsh',group:'ews',name:'Jet EWS 7 d',every:3600,snapOnly:true,url:'https://pub-49bb6a6f314c47be9b481c25e5f6ca9e.r2.dev/dashboard.json',
   parse:j=>{const a=j.trends.archive,n=a.c.length,k=Math.min(336,n),r=v=>v==null||!isFinite(v)?null:Math.round(v);if(k<48||a.p.length!==n)throw new Error('unexpected EWS archive');
    return{t1:Date.parse(j.current.asOf),step:18e5,c:a.c.slice(n-k).map(r),p:a.p.slice(n-k).map(r),fleet:+j.cohort.trackedCount||null}}},
- {id:'air',name:'OpenSky',every:0,url:null,parse:x=>x},
+ {id:'air',name:'Aircraft',every:0,url:null,parse:x=>x},
  {id:'radar',name:'CF Radar',every:3600,snapOnly:true,url:'https://api.cloudflare.com/client/v4/radar/annotations/outages',parse:x=>x},
  {id:'conflict',name:'GDELT conflict',every:3600,snapOnly:true,url:'https://data.gdeltproject.org/gdeltv2/lastupdate.txt',parse:x=>x}
 ];
@@ -695,10 +740,11 @@ R.corp=()=>{CORPS.forEach(c=>{const s=D('st_'+c[0]),e=$('c_'+c[0]);if(!e)return;
     e.setAttribute('meta',{none:'OK',minor:'DEGR',major:'OUTAGE',critical:'CRIT',maintenance:'MAINT'}[ind]||'NO SIG')});
   if(CORPS.some(c=>D('st_'+c[0])))feed('m_corp',corpBad())};
 /* net outages: drop, country, which signal, how long. Ongoing first (largest drop first), then the most recently ended. */
-const OSRC={bgp:['BGP','Routed networks (BGP)','routed networks'],gtr:['GOOGLE','Google search traffic','Google search traffic'],'gtr-norm':['GOOGLE','Google search traffic','Google search traffic'],'merit-nt':['SCOPE','Network telescope traffic','telescope traffic'],'ping-slash24':['PROBE','Active probing','probe responses'],'upstream-delay-penult-asns':['PATH','Upstream paths','upstream paths']};
+const OSRC={loc:['NATION','Country traffic (Cloudflare Radar)','country traffic'],as:['ASN','One network (Cloudflare Radar)','one network'],bgp:['BGP','Routed networks (BGP)','routed networks'],gtr:['GOOGLE','Google search traffic','Google search traffic'],'gtr-norm':['GOOGLE','Google search traffic','Google search traffic'],'merit-nt':['SCOPE','Network telescope traffic','telescope traffic'],'ping-slash24':['PROBE','Active probing','probe responses'],'upstream-delay-penult-asns':['PATH','Upstream paths','upstream paths']};
 const osrc=(s,i)=>(OSRC[s]||[String(s).toUpperCase().slice(0,6),String(s).toUpperCase(),String(s)+' signal'])[i];
 const opct=x=>x==null?'N/A':'−'+(x*100).toFixed(x<.0995?1:0)+'%';
-const olv=x=>!x.on?'mute':x.drop>=.15?'crit':'warn';
+const olv=x=>!x.on?'mute':(x.ver!=null?x.ver:x.drop>=.15)?'crit':'warn';
+const ocell=x=>!x.on?'ENDED':x.drop!=null?opct(x.drop):x.ver?'VERIFD':'ANOM';
 /* confirmed outages (Cloudflare Radar): open ones, and ones that ended in the last 48 h, lead the panel (two at most) */
 const OCAUSE={POWER_OUTAGE:['POWER','Power outage'],CABLE_CUT:['CABLE','Cable cut'],TECHNICAL_PROBLEM:['TECH','Technical problem'],MILITARY_ACTION:['MIL','Military action'],NATURAL_DISASTER:['DISAS','Natural disaster'],WEATHER:['WX','Weather'],FIRE:['FIRE','Fire'],
   GOVERNMENT_DIRECTED:['SHUT','Government-directed shutdown'],CYBERATTACK:['CYBER','Cyberattack'],MAINTENANCE:['MAINT','Maintenance'],UNKNOWN:['UNK','Cause not known']};
@@ -707,9 +753,9 @@ const ocause=(c,i)=>(OCAUSE[c]||[String(c).slice(0,5),String(c).charAt(0)+String
 const radFresh=()=>!!(D('radar')&&state.radar.at>Date.now()-216e5);
 const radNow=()=>{const r=D('radar');return r&&radFresh()?r.items.filter(x=>x.e==null||x.e>Date.now()-1728e5).slice(0,2):[]};
 R.radar=()=>R.outage();
-R.outage=()=>{const o=D('outage')||{on:0,list:[]},r=D('radar'),top=radNow();if(!D('outage')&&!r)return;$('p_out').setAttribute('tag','IODA '+o.on+(r&&radFresh()?' · RADAR '+r.open:' ONGOING'));
+R.outage=()=>{const o=D('outage')||{on:0,list:[]},r=D('radar'),top=radNow();if(!D('outage')&&!r)return;outTag();
   const rows=top.map(x=>`<div class="r" data-d="rad:${esc(x.id)}"><span class="${x.e==null?'crit':'mute'}">${esc(ocause(x.cause,0))}</span><span>${esc(x.who)}</span><span class="mute">RADAR</span><span class="mute">${age(x.e==null?Date.now()-x.s:Date.now()-x.e)}</span></div>`)
-    .concat(o.list.slice(0,4-top.length).map(x=>`<div class="r" data-d="out:${esc(x.cc)}"><span class="${olv(x)}">${x.on?opct(x.drop):'ENDED'}</span><span>${esc(x.name)}</span><span class="mute">${esc(osrc(x.src,0))}</span><span class="mute">${age(x.on?x.dur*1000:Date.now()-x.s-x.dur*1000)}</span></div>`));
+    .concat(o.list.slice(0,4-top.length).map(x=>`<div class="r" data-d="out:${esc(x.cc)}"><span class="${olv(x)}">${ocell(x)}</span><span>${esc(x.name)}</span><span class="mute">${esc(osrc(x.src,0))}</span><span class="mute">${age(x.on?x.dur*1000:Date.now()-x.s-x.dur*1000)}</span></div>`));
   $('out').innerHTML=rows.length?rows.join(''):'<div class="k" style="padding-top:6px">No outage signal in 24 h</div>'};
 R.kp=()=>{const k=D('kp');if(!k||!k.length)return;feedSeries('b_kp',k.map(r=>r.kp));feed('d_kp',k[k.length-1].kp)};
 R.scales=()=>{const s=D('scales');if(!s)return;feed('m_R',s.R);feed('m_S',s.S);feed('m_G',s.G);feed('r_flare',s.flare)};
@@ -767,6 +813,41 @@ function ewsChart(k,H){const h=D('ewsh');if(!h)return'';const c=h.c.slice(-k),p=
 R.ews=()=>{const e=D('ews');if(!e)return;const ok=ewsOk(),cl=ok?ewsCls(e.lv):'mute';
   $('p_ews').setAttribute('tag',ok?hhmm(e.t)+'Z':'STALE');
   $('ews').innerHTML=`<div class="lv ${cl}"><span class="num">${ok?e.lv:'--'}<span class="mute" style="font-size:10px"> / 5</span></span>${[1,2,3,4,5].map(i=>`<i class="${ok&&i<=e.lv?'on':''}"></i>`).join('')}</div><div class="ln"><span>${num(e.n)} JETS UP</span><span class="mute">EXP ${num(e.exp)}</span></div>${ewsChart(96,100)}<div class="ln"><span class="${cl}">${sgn(e.x)} VS EXP</span><span class="mute">L5 AT +${num(e.thr)}</span></div>`};
+//<REP>
+/* Reported outages: a keyword watch over headlines the deck already carries (World Wire, AP, Wikipedia).
+   It is news, not measurement: matched on a headline's wording alone, shown as REPORTED, and never part of the heat index.
+   This block is the same, byte for byte, in index.html and refresh.js. */
+const REP_THING='(?:networks?|internet|web ?sites?|servers?|computers?|systems?|cloud|grids?|telecoms?|phone (?:lines|service|network)|mobile (?:network|service)|air traffic control|radar|communications?|satellites?|gps|data cent(?:er|re)s?|e-?mail|broadband|apps?|platforms?|services?)';
+const REP_STRONG=/\b(?:outages?|ground[- ]stop|knocked (?:offline|out of service)|taken offline|(?:network|internet|it|systems?|computer|communications?|telecoms?|power|grid) (?:failures?|collapses?|blackouts?|shutdowns?|meltdowns?)|(?:internet|communications|power|mobile|nationwide) blackouts?)\b/i;
+const REP_DOWN=new RegExp('\\b'+REP_THING+'\\b(?:\\W+[\\w’\']+){0,3}?\\W+(?:(?:goes|went|go|going|is|are|was|were|remains?|still) (?:down|offline|dark)|crash(?:es|ed))\\b','i');
+const REP_TECH=new RegExp('\\b(?:technical|technological|technology|it|computer|software|network) (?:glitch(?:es)?|snafus?|faults?|failures?|problems?|issues?|errors?|meltdowns?|disruptions?)\\b|\\b(?:disrupt(?:s|ed|ing|ion to|ions to)?|cripple[sd]?|paralyse[sd]?|paralyze[sd]?)\\b(?:\\W+[\\w’\']+){0,4}?\\W+'+REP_THING+'\\b','i');
+const REP_NOT=/\b(?:news|media|radio|tv|television|court|press) blackouts?\b|\bsolar\b|\bgeomagnetic\b/i;
+const REP_STOP={that:1,with:1,from:1,after:1,amid:1,over:1,into:1,says:1,said:1,have:1,this:1,will:1,been:1,were:1,their:1,about:1,what:1,when:1,more:1,than:1,could:1,would:1,down:1,goes:1,went:1,outage:1,outages:1,network:1,networks:1,system:1,systems:1,report:1,reports:1,sources:1,live:1,news:1,latest:1,update:1,updates:1,series:1,ground:1,stop:1,blackout:1,offline:1,failure:1,internet:1,power:1,service:1,classified:1,highly:1};
+const REP_COMMON={'#US':1,'#UK':1,'#EU':1,'#UN':1,'#AI':1,'#IT':1,'#TV':1,'#PM':1};
+const repHit=t=>{t=String(t||'');return!REP_NOT.test(t)&&(REP_STRONG.test(t)||REP_DOWN.test(t)||REP_TECH.test(t))};
+const repTok=s=>{const o={};String(s).replace(/\b[A-Z][A-Z&]{1,5}\b/g,m=>{o['#'+m]=1;return m});String(s).toLowerCase().replace(/[a-zÀ-ɏ]{4,}/g,m=>{if(!REP_STOP[m])o[m.replace(/(?:es|s)$/,'')]=1;return m});return o};
+/* two headlines are one story when they share a distinctive acronym (NSA, FAA), or two keywords */
+const repSame=(a,b)=>{let n=0,ac=0;for(const k in a)if(b[k]){if(k[0]==='#'){if(!REP_COMMON[k])ac++}else n++}return ac>0||n>=2};
+const repId=s=>{let h=5381;s=String(s);for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))>>>0;return h.toString(36)};
+const repDay=d=>Date.parse(String(d||'').replace(/_/g,' ')+' UTC');
+/* items: {id,t,day,tx,src,l}. Kept for 24 h after publication; a Wikipedia entry carries a day, not a time, and is kept for 48 h. */
+const repLive=(x,now)=>x&&isFinite(x.t)&&x.t<=now+6e5&&x.t>now-(x.day?1728e5:864e5);
+function repGroup(items,now){const seen={},its=items.filter(x=>repLive(x,now)&&!seen[x.id]&&(seen[x.id]=1)).sort((p,q)=>p.t-q.t),cl=[];
+  its.forEach(it=>{const k=repTok(it.tx),c=cl.find(c=>c.k.some(o=>repSame(o,k)));if(c){c.items.push(it);c.k.push(k)}else cl.push({id:it.id,items:[it],k:[k]})});
+  return cl.map(c=>{const dated=c.items.filter(x=>!x.day),pool=dated.length?dated:c.items,head=pool[pool.length-1],srcs=[];c.items.forEach(x=>{if(srcs.indexOf(x.src)<0)srcs.push(x.src)});
+    return{id:c.id,t:head.t,day:head.day?1:0,first:c.items[0].t,tx:head.tx,src:head.src,srcs,items:c.items.slice().reverse()}}).sort((p,q)=>q.t-p.t)}
+/* every matching headline in one reading of the three news feeds */
+const repScan=(w,a,n)=>{const o=[],nm={};if(w&&w.src)w.src.forEach(s=>{nm[s.slug]=s.name});
+  if(w&&w.items)w.items.forEach(x=>{if(repHit(x.t))o.push({id:x.s+x.p,t:x.p,tx:x.t,src:nm[x.s]||x.s,l:x.l||''})});
+  (a||[]).forEach(x=>{if(repHit(x.title))o.push({id:'ap'+x.t,t:x.t,tx:x.title,src:'AP',l:x.link||''})});
+  (n||[]).forEach(x=>{if(repHit(x.t))o.push({id:'wk'+repId(x.t),t:repDay(x.day),day:1,tx:x.t,src:'Wikipedia',l:'https://en.wikipedia.org/wiki/Portal:Current_events/'+encodeURIComponent(x.day)})});
+  return o};
+//</REP>
+/* what the snapshot has kept (24 h of matches, so a story outlives its place on the wire) plus whatever matches in the readings on the page now */
+let repC=null,repK='';
+function reported(){const now=Date.now(),k=['wire','ap','news'].map(i=>state[i]?state[i].at:0).join('|')+'|'+Math.floor(now/3e5);if(repC&&k===repK)return repC;
+  const kept=(SNAP&&SNAP.data&&SNAP.data.rep&&SNAP.data.rep.items)||[];repK=k;return repC=repGroup(kept.concat(repScan(D('wire'),D('ap'),D('news'))),now)}
+const outTag=()=>{const o=D('outage')||{on:0},r=D('radar'),n=reported().length;if(!D('outage')&&!r&&!n)return;const rd=r&&radFresh();$('p_out').setAttribute('tag',rd&&n?'NET '+o.on+'·RADAR '+r.open+'·NEWS '+n:'NET '+o.on+(rd?' · RADAR '+r.open:n?' · NEWS '+n:' ONGOING'))   /* three counts only fit the tag without spaces round the dots */};
 let logKey='';
 function events(){const ev=[];const q=D('quakes')||[],e=D('eonet')||[],k=D('kev');
   q.filter(x=>x.m>=4.5).forEach(x=>ev.push({t:x.t,lv:x.m>=6?'crit':x.m>=5?'warn':null,tx:'SEISMIC  M'+x.m.toFixed(1)+' · '+x.place,d:'quake:'+qkey(x)}));
@@ -776,11 +857,17 @@ function events(){const ev=[];const q=D('quakes')||[],e=D('eonet')||[],k=D('kev'
   {const r=D('radar');if(r&&radFresh())r.items.filter(x=>x.e==null||x.s>Date.now()-2592e5).forEach(x=>ev.push({t:x.s,lv:x.e==null?'crit':'warn',tx:'OUTAGE  '+x.who+' · '+ocause(x.cause,1).toLowerCase()+' · confirmed by Cloudflare Radar',d:'rad:'+x.id}))}
   {const o=D('outage');if(o)o.list.filter(x=>x.on&&(x.drop>=.15||x.s>Date.now()-864e5)).forEach(x=>ev.push({t:x.s,lv:olv(x),tx:'NETWORK  '+x.name+' · '+osrc(x.src,2)+(x.drop==null?' disrupted':' down '+opct(x.drop).slice(1)),d:'out:'+x.cc}))}
   {const w=D('ews');if(ewsOk()&&w.lv>=4)ev.push({t:w.t,lv:w.lv>=5?'crit':'warn',tx:'JET EWS  Level '+w.lv+' of 5 · '+sgn(w.x)+' jets vs forecast',d:'ews'})}
+  {const o=D('outage');if(o)o.list.filter(x=>x.on&&(x.drop>=.15||x.s>Date.now()-864e5)).forEach(x=>ev.push({t:x.s,lv:olv(x),tx:'NETWORK  '+x.name+' · '+osrc(x.src,2)+(x.net?' ('+x.net+')':'')+(x.drop==null?(x.ver?' disrupted · verified by Cloudflare':' disrupted'):' down '+opct(x.drop).slice(1)),d:'out:'+x.cc}))}
+  /* outages reported in the news: the three most recently reported stories, at the time of the latest report. Never crit: nothing has measured them. */
+  reported().slice(0,3).forEach(c=>ev.push({t:c.t,day:c.day,lv:'warn',rep:1,tx:'REPORTED  '+c.src.toUpperCase()+(c.srcs.length>1?' +'+(c.srcs.length-1):'')+' · '+c.tx,d:'rep:'+c.id}));
   if(window.crashEvents)window.crashEvents().forEach(x=>ev.push(x));
   if(window.conflictEvents)window.conflictEvents().forEach(x=>ev.push(x));
   return ev.sort((a,b)=>a.t-b.t)}
 const evStamp=x=>new Date(x.t).toISOString().slice(5,10)+(x.day?'      ':' '+hhmm(x.t));
-function renderLog(){const log=$('log');if(!log.write)return;const last=events().slice(-6),key=last.map(x=>x.t+x.tx).join('|');if(key===logKey)return;logKey=key;
+function renderLog(){try{outTag()}catch(e){}const log=$('log');if(!log.write)return;const all=events(),last=all.slice(-6);
+  /* one of the six lines is held for the newest outage story reported in the news: it is rarely among the six newest events, and it is the only way a closed or classified network shows up at all */
+  if(!last.some(x=>x.rep)){const r=all.filter(x=>x.rep).pop();if(r&&last.length===6)last[0]=r;else if(r)last.unshift(r)}
+  const key=last.map(x=>x.t+x.tx).join('|');if(key===logKey)return;logKey=key;
   log.replaceChildren();   /* drop the kit's ambient filler lines; only real events are written */
   last.forEach(x=>{log.write(x.tx,x.lv);log.lastChild.firstChild.textContent=evStamp(x);log.lastChild.dataset.d=x.d})}
 /* conflict term: hotspots the conflict globe draws red (heavy weapons with 4+ reports, or 12+ reports), the same test as conflict.js */
@@ -791,9 +878,9 @@ function heatParts(){const q=D('quakes')||[],k=D('kp')||[],s=D('scales'),kev=D('
   const mx=q.reduce((a,b)=>b.m>a?b.m:a,0);let bad=0;CORPS.forEach(c=>{const x=D('st_'+c[0]);if(x)bad+=x.ind==='minor'?.5:x.ind==='none'||x.ind==='maintenance'?0:1});
   return[['SEISMIC',clamp((mx-4.5)/3),.2,'STRONGEST M'+mx.toFixed(1),'quakes','(strongest magnitude − 4.5) ÷ 3'],
     ['SOLAR',Math.max(clamp((k.length?k[k.length-1].kp:0)/9),s?Math.max(s.R,s.S,s.G)/5:0),.16,'KP + NOAA SCALES','solar','larger of Kp ÷ 9 and highest NOAA scale ÷ 5'],
-    ['CONFLICT',clamp(cf.w/60),.2,cf.red+' RED · '+cf.dbl+' AT ×2','conflict','red conflict hotspots, those in US, Russia, India, Israel and China counted twice, ÷ 60'],
+    ['CONFLICT',clamp(cf.w/120),.2,cf.red+' RED · '+cf.dbl+' AT ×2','conflict','red conflict hotspots, those in US, Russia, India, Israel and China counted twice, ÷ 120'],
     ['CORP ICE',clamp(bad/3),.2,corpBad()+' OF 10 IMPAIRED','corps','impaired status pages ÷ 3, minor counted as half'],
-    ['EXPLOITS',clamp((kev?kev.wk:0)/10),.12,(kev?kev.wk:0)+' NEW THIS WEEK','kevs','KEV entries added in the latest 7 days ÷ 10'],
+    ['EXPLOITS',clamp((kev?kev.wk:0)/25),.12,(kev?kev.wk:0)+' NEW THIS WEEK','kevs','KEV entries added in the latest 7 days ÷ 25'],
     ['WEATHER',clamp((n?n.land:0)/300),.12,(n?n.land:0)+' US LAND ALERTS','nws','US land alerts ÷ 300']]}
 function renderHeat(){const parts=heatParts();
   feed('ring',parts.reduce((a,p)=>a+p[1]*p[2],0));
@@ -817,7 +904,7 @@ function drawStatic(){staticDirty=false;const s=sun(Date.now()),line=css('--hud-
     ca.globalAlpha=e>.1?.95:e>-.1?.6:.34;ca.fillStyle=mute;ca.fillRect(px(p[0])-2,py(p[1])-2,4,4)}
   ca.globalAlpha=1;const air=D('air');if(air&&air.pts){ca.fillStyle=dim;for(const p of air.pts)ca.fillRect(px(p[0])-1.5,py(p[1])-1.5,3,3)}
   const sx=px(s.lon),sy=py(s.lat);ca.strokeStyle=halo;ca.lineWidth=2;ca.beginPath();ca.arc(sx,sy,10,0,7);ca.moveTo(sx-18,sy);ca.lineTo(sx+18,sy);ca.moveTo(sx,sy-18);ca.lineTo(sx,sy+18);ca.stroke();
-  $('airleg').innerHTML=air?'<i style="background:var(--hud-halo-dim);width:4px;height:4px"></i>'+num(air.count)+' aircraft airborne · snapshot '+hhmm(state.air.at)+'Z':''}
+  $('airleg').innerHTML=air?'<i style="background:var(--hud-halo-dim);width:4px;height:4px"></i>'+num(air.count)+(air.src?' aircraft airborne near '+air.tiles+' major hubs':' aircraft airborne')+' · snapshot '+hhmm(state.air.at)+'Z':''}
 function drawLive(){const now=Date.now(),ph=still?0:(now%2000)/2000,crit=css('--hud-crit'),warn=css('--hud-warn'),ink=css('--hud-ink'),halo=css('--hud-halo');cb.clearRect(0,0,MW,MH);
   (D('eonet')||[]).forEach(e=>{if(e.lat>LAT_TOP||e.lat<LAT_BOT)return;const x=px(e.lon),y=py(e.lat);
     if(e.cat==='wildfires'){cb.fillStyle=warn;cb.beginPath();cb.moveTo(x,y-9);cb.lineTo(x+8,y+7);cb.lineTo(x-8,y+7);cb.fill()}else{cb.strokeStyle=ink;cb.lineWidth=2.5;cb.strokeRect(x-6,y-6,12,12)}});
@@ -842,7 +929,7 @@ function tick(){const now=new Date(),f=(tz,o)=>now.toLocaleTimeString('en-GB',Ob
   const t=Date.now(),live=FEEDS.filter(x=>state[x.id].mode==='live').length,tot=FEEDS.filter(x=>(x.url||x.load)&&!x.snapOnly).length;
   const sAge=SNAP?t-SNAP.at:0,old=!live&&(!SNAP||sAge>9e6);   /* snapshot is hourly: over 2.5 h old means the refresh has stopped */
   $('linkst').textContent=live?'LIVE UPLINK · '+live+'/'+tot+' FEEDS':old?'SNAPSHOT STALE'+(SNAP?' · '+age(sAge)+' OLD':''):'SNAPSHOT REPLAY · '+age(sAge)+' OLD';$('linkst').className='st '+(live?'halo':old?'crit':'warn');
-  $('linkex').textContent=live?'Polling public APIs straight from this browser. Aircraft and AP headlines stay hourly snapshots: OpenSky and Google News refuse third-party pages.':SNAP?'Data captured '+new Date(SNAP.at).toISOString().slice(0,16).replace('T',' ')+' UTC, served by the Ghostline server. This browser could not reach the feeds directly, so the deck replays that snapshot.'+(old?' The server has not refreshed it on schedule: check /healthz on the server.':''):'No data.';
+  $('linkex').textContent=live?'Polling public APIs straight from this browser. Aircraft and AP headlines stay hourly snapshots: the server collects them, not this browser.':SNAP?'Data captured '+new Date(SNAP.at).toISOString().slice(0,16).replace('T',' ')+' UTC, served by the Ghostline server. This browser could not reach the feeds directly, so the deck replays that snapshot.'+(old?' The server has not refreshed it on schedule: check /healthz on the server.':''):'No data.';
   const seen={};FEEDS.forEach(x=>{const g=x.group||x.id;if(seen[g])return;seen[g]=1;const e=$('f_'+g);if(!e)return;
     let s=state[x.id];if(x.group){const l=FEEDS.filter(y=>y.group===x.group).map(y=>state[y.id]).find(z=>z.mode==='live');if(l)s=l}
     e.setAttribute('state',s.mode==='live'?'ok':s.mode==='snap'?'warn':'crit');

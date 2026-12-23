@@ -101,12 +101,18 @@ S.iss=()=>{const i=D('iss');if(!i)return null;const s=sun(Date.now());
     para('The footprint is the patch of ground from which the station is above the horizon. On the map the ring is the current ground position and the line behind it is the track recorded since this page was opened (live mode only).',1)+
     h3('Subsolar point')+kv([['Sun overhead at',ll(s.lat,s.lon)]])+para('The crosshair on the map. It is computed in the page from the clock, not fetched, and sets the day and night shading of the land dots.',1)+go([['Orbital panel','orbital'],['Global event surface','map']]),
     src:[['NASA Spot the Station','https://spotthestation.nasa.gov/'],['wheretheiss.at','https://wheretheiss.at/']]}};
-S.air=()=>{const a=D('air');if(!a)return null;
-  return{t:'Aircraft airborne',tag:'OPENSKY NETWORK · SNAPSHOT ONLY',feeds:['air'],
-    h:kv([['Airborne, with a position',num(a.count)],['Dots drawn',num(a.pts.length)],['Captured',dtm(state.air.at)]])+
+S.air=()=>{const a=D('air');if(!a)return null;const priv='Positions are rounded to 0.1° and no callsigns or aircraft identifiers are kept, so there is no per-aircraft detail to open.';
+  /* worldwide from OpenSky, or (a.src set) a sample around major hubs when OpenSky does not answer the server */
+  if(!a.src)return{t:'Aircraft airborne',tag:'OPENSKY NETWORK · SNAPSHOT ONLY',feeds:['air'],
+    h:kv([['Airborne now',num(a.count)],['Dots drawn',num(a.pts.length)],['Captured',dtm(state.air.at)]])+
     para('Each dim dot on the map is one aircraft position from the OpenSky state-vector feed, thinned to about 1,400 so the map stays readable. Coverage depends on volunteer receivers, so oceans and some regions are under-counted.')+
-    para('This layer is a snapshot even in live mode: OpenSky only accepts browser requests from its own site. Positions are rounded to 0.1° and no callsigns or aircraft identifiers are kept, so there is no per-aircraft detail to open.',1)+trend('air','Airborne count, by snapshot',''),
-    src:[['OpenSky Network','https://opensky-network.org/']]}};
+    para('This layer is a snapshot even in live mode: OpenSky only accepts browser requests from its own site. '+priv,1)+trend('air','Airborne count, by snapshot',''),
+    src:[['OpenSky Network','https://opensky-network.org/']]};
+  return{t:'Aircraft airborne',tag:(a.src==='adsb.lol'?'ADSB.LOL':'ADSB.FI')+' · MAJOR HUBS · SNAPSHOT ONLY',feeds:['air'],
+    h:kv([['Airborne near major hubs',num(a.count)],['Hub regions answered',a.tiles+' of '+a.of],['Dots drawn',num(a.pts.length)],['Captured',dtm(state.air.at)]])+
+    para('Partial coverage. OpenSky, the usual worldwide source, did not answer the server, so each dim dot is one aircraft position from the community ADS-B feed '+a.src+', collected as a 250 nautical mile circle around each of '+a.of+' major air-traffic hubs and thinned to about 1,400. Aircraft over open ocean or far from those hubs are not counted, so this is lower than a worldwide total.')+
+    para('This layer is a snapshot even in live mode. The two sources keep separate trends because their counts are not comparable. '+priv,1)+trend('airhub','Airborne near hubs, by snapshot',''),
+    src:[['adsb.fi open data','https://adsb.fi/'],['adsb.lol','https://adsb.lol/']]}};
 S.ews=()=>{const e=D('ews'),h=D('ewsh');if(!e)return null;const ok=ewsOk(),days=h?Math.round(h.c.length*h.step/864e5):0;
   /* daily peaks of count minus forecast, newest day first */
   const by={};if(h)h.c.forEach((v,i)=>{const p=h.p[i];if(v==null||p==null)return;const t=h.t1-(h.c.length-1-i)*h.step,d=new Date(t).toISOString().slice(0,10),x=v-p;if(!by[d]||x>by[d].x)by[d]={x,v,p,t}});
@@ -121,9 +127,9 @@ S.ews=()=>{const e=D('ews'),h=D('ewsh');if(!e)return null;const ok=ewsOk(),days=
     go([['Aircraft layer','air'],['Event stream','events'],['Heat index','heat']]),
     src:[['Apocalypse Early Warning System','https://ews.kylemcdonald.net/'],['Data and model on GitHub','https://github.com/kylemcdonald/ews'],['adsb.fi (flight data)','https://adsb.fi/']]}};
 S.map=()=>{const q=quakes(),e=eonet(),big=q.filter(x=>x.m>=4.5).sort((a,b)=>b.m-a.m).slice(0,10),a=D('air');
-  return{t:'Global event surface',tag:'USGS · NASA EONET · ISS · OPENSKY',feeds:['quakes','eonet','iss','air'],
+  return{t:'Global event surface',tag:'USGS · NASA EONET · ISS · ADS-B',feeds:['quakes','eonet','iss','air'],
     h:para('Tap any mark on the map to open it. Where marks overlap, the sheet lists everything under the tap.')+
-    kv([['Quakes, past day',num(q.length)],['M4.5 and up',num(q.filter(x=>x.m>=4.5).length)],['Open natural events',num(e.length)],['Wildfires',num(e.filter(x=>x.cat==='wildfires').length),'warn'],a?['Aircraft airborne',num(a.count)]:null])+
+    kv([['Quakes, past day',num(q.length)],['M4.5 and up',num(q.filter(x=>x.m>=4.5).length)],['Open natural events',num(e.length)],['Wildfires',num(e.filter(x=>x.cat==='wildfires').length),'warn'],a?[a.src?'Aircraft near major hubs':'Aircraft airborne',num(a.count)]:null])+
     go([['All quakes','quakes'],['Natural events','eos:all'],['ISS','iss'],['Aircraft','air']])+(big.length?h3('Strongest quakes')+tbl(QH,big.map(qRow)):''),src:[]}};
 let PICK=[];
 S.pick=()=>PICK.length?{t:PICK.length+' marks under that tap',tag:'GLOBAL EVENT SURFACE',feeds:[],
@@ -209,15 +215,17 @@ S.corps=()=>({t:'Corp ICE status',tag:corpBad()+' OF 10 IMPAIRED',feeds:CORPS.ma
       return{d:'corp:'+c[0],c:[{t:c[0],cls:'halo'},{t:i[0],cls:i[1],n:1},s?s.desc:'',s&&s.inc?num(s.inc.length):s&&s.ind==='none'?'0':'',{t:state['st_'+c[0]].at?age(Date.now()-state['st_'+c[0]].at):'--',n:1}]}}))+
     trend('corp','Impaired pages, by snapshot','')+para('"Impaired" counts every indicator other than operational or scheduled maintenance.',1),src:[]});
 
-const OUTNOTE='These are measurements, not user reports. IODA (Georgia Tech) watches each country through independent signals: routed networks seen in BGP, Google search traffic, traffic reaching a network telescope, and active probing. It raises an alert when a signal falls below its own recent history. A small drop in routed networks is common and often passes unnoticed; a large drop in more than one signal is the mark of a real outage or shutdown. "Drop" is the deepest reading against history during the event.';
-const ostate=x=>x.on?(x.drop>=.15?['ONGOING · MAJOR','crit']:['ONGOING','warn']):['ENDED',''];
+const OUTNOTE_IODA='These are measurements, not user reports. IODA (Georgia Tech) watches each country through independent signals: routed networks seen in BGP, Google search traffic, traffic reaching a network telescope, and active probing. It raises an alert when a signal falls below its own recent history. A small drop in routed networks is common and often passes unnoticed; a large drop in more than one signal is the mark of a real outage or shutdown. "Drop" is the deepest reading against history during the event.';
+const OUTNOTE_CF='These are measurements, not user reports. IODA, the usual source, did not answer the server, so these are Cloudflare Radar traffic anomalies. Radar watches the traffic reaching Cloudflare from each country and each network, and flags an anomaly when it falls well below its usual pattern. A country anomaly covers the whole country; a network anomaly is one provider (AS) inside it. Radar does not give the size of the drop. "Verified" means Cloudflare\'s team has checked the anomaly; unverified ones are automatic and can be false alarms.';
+const outNote=()=>D('outage')&&D('outage').by==='radar'?OUTNOTE_CF:OUTNOTE_IODA;
+const ostate=x=>x.on?(x.ver!=null?(x.ver?['ONGOING · VERIFIED','crit']:['ONGOING · UNVERIFIED','warn']):x.drop>=.15?['ONGOING · MAJOR','crit']:['ONGOING','warn']):['ENDED',''];
 const odur=x=>age(x.dur*1000)+(x.on?' SO FAR':'');
 S.out=k=>{const o=D('outage'),x=o&&o.list.find(y=>y.cc===k);if(!x)return null;const st=ostate(x);
-  return{t:x.name+' · network outage signal',tag:'IODA · '+x.cc,feeds:['outage'],
-    h:kv([['State',st[0],st[1]],['Signal',osrc(x.src,1)],['Drop',opct(x.drop),x.on?st[1]:''],x.base?['Reading against history',num(x.val)+' of '+num(x.base)]:null,['Started',dtm(x.s)],['Duration',odur(x)],x.on?null:['Ended',ago(x.s+x.dur*1000)],['Events in 24 h',num(x.n)]])+
-      (x.ev.length>1?h3('Events in the last 24 hours')+tbl([['Signal'],['State'],['Drop',1],['Started'],['Duration',1]],x.ev.map(e=>({c:[osrc(e.src,1),{t:e.on?'ONGOING':'ENDED',cls:e.on?olv(e):''},{t:opct(e.drop),n:1},{t:dtm(e.s),n:1},{t:age(e.dur*1000),n:1}]}))):'')+
-      para(OUTNOTE,1)+go([['All outage signals','outs']]),
-    src:[['IODA · '+x.name,'https://ioda.inetintel.cc.gatech.edu/country/'+x.cc]]}};
+  return{t:x.name+' · network outage signal',tag:(x.ver!=null?'CF RADAR · ':'IODA · ')+x.cc,feeds:['outage'],
+    h:kv([['State',st[0],st[1]],['Signal',osrc(x.src,1)],x.net?['Network',x.net]:null,x.drop!=null?['Drop',opct(x.drop),x.on?st[1]:'']:null,x.ver!=null?['Verified by Cloudflare',x.ver?'Yes':x.on?'Not yet':'No',x.ver?st[1]:'']:null,x.base?['Reading against history',num(x.val)+' of '+num(x.base)]:null,['Started',dtm(x.s)],['Duration',odur(x)],x.on?null:['Ended',ago(x.s+x.dur*1000)],['Events in 24 h',num(x.n)]])+
+      (x.ev.length>1?h3('Events in the last 24 hours')+tbl([['Signal'],['State'],[x.ver!=null?'Verified':'Drop',1],['Started'],['Duration',1]],x.ev.map(e=>({c:[osrc(e.src,1)+(e.net?' · '+e.net:''),{t:e.on?'ONGOING':'ENDED',cls:e.on?olv(e):''},{t:e.ver!=null?(e.ver?'YES':'NO'):opct(e.drop),n:1},{t:dtm(e.s),n:1},{t:age(e.dur*1000),n:1}]}))):'')+
+      para(outNote(),1)+go([['All outage signals','outs']]),
+    src:[x.ver!=null?['Cloudflare Radar outage center','https://radar.cloudflare.com/outage-center']:['IODA · '+x.name,'https://ioda.inetintel.cc.gatech.edu/country/'+x.cc]]}};
 const RTYPE={NATIONWIDE:'Nationwide',REGIONAL:'Regional',NETWORK:'One network',PLATFORM:'Platform'};
 const rstate=x=>x.e==null?['OPEN','crit']:['ENDED',''];
 const RADNOTE='Cloudflare Radar lists an outage here once its team has confirmed it, with a cause and a scope, so the list is short and can trail the event by hours. "Open" means no end time has been recorded yet, which is not always the same as still down.';
@@ -225,17 +233,34 @@ S.rad=k=>{const r=D('radar'),x=r&&r.items.find(y=>y.id===String(k));if(!x)return
   return{t:x.who+' · confirmed outage',tag:'CLOUDFLARE RADAR'+(x.cc?' · '+x.cc:''),feeds:['radar'],
     h:para(x.desc)+(radFresh()?'':para('Last read '+ago(state.radar.at)+'; the state below may no longer hold.',1))+kv([['State',st[0],st[1]],['Cause',ocause(x.cause,1)],['Scope',RTYPE[x.type]||up(x.type)],['Started',dtm(x.s)],x.e==null?['Open for',age(Date.now()-x.s)]:['Ended',dtm(x.e)],x.e==null?null:['Lasted',age(x.e-x.s)],
         x.nets.length?['Networks',x.nets.join(', ')]:null,x.places.length?['Places',x.places.join(' · ')]:null,x.regions?['Cloud regions named',num(x.regions)]:null])+
-      para(RADNOTE,1)+go([['All outages','outs'],x.cc&&D('outage')&&D('outage').list.some(y=>y.cc===x.cc)?['IODA signal for '+x.cc,'out:'+x.cc]:null]),
+      para(RADNOTE,1)+go([['All outages','outs'],x.cc&&D('outage')&&D('outage').list.some(y=>y.cc===x.cc)?['Measured signal for '+x.cc,'out:'+x.cc]:null]),
     src:[['Cloudflare Radar post',x.link],['Radar outage center','https://radar.cloudflare.com/outage-center']]}};
-S.outs=()=>{const o=D('outage')||{on:0,big:0,list:[]},r=D('radar');if(!D('outage')&&!r)return null;
-  return{t:'Net outages',tag:'IODA · '+o.on+' ONGOING'+(r&&radFresh()?' · RADAR · '+r.open+' OPEN':''),feeds:['outage','radar'],
-    h:kv([r?['Confirmed, still open',num(r.open),r.open?'crit':'']:null,r?['Confirmed in '+r.days+' days',num(r.items.length)]:null,['Signals ongoing now',num(o.on),o.on?'warn':''],['Ongoing, drop of 15% or more',num(o.big),o.big?'crit':''],['Countries with a signal in 24 h',num(o.list.length)]])+
+/* outages reported in the news (keyword watch in index.html): a story sheet and the board */
+const REPNOTE='A keyword watch over headlines the deck already carries: the World Wire feeds, AP and Wikipedia. It is news, not measurement. Nothing here has been measured or confirmed; a headline can match and be about something else, and an outage that none of these publishers has written about will not appear. Headlines that share a distinctive acronym, or two keywords, are grouped as one story, which is approximate. The event stream lists the three most recently reported stories and always holds one of its six lines on the deck for the newest. A match is kept for 24 hours after publication (48 for Wikipedia, which gives a day and no time). Reported outages are not part of the heat index.';
+const repRef=x=>{const w=D('wire'),i=w&&w.items?w.items.findIndex(y=>y.s+y.p===x.id):-1;if(i>=0)return'wi:'+i;const j=NEWS.findIndex(o=>(o.ap?'ap'+o.x.t:'wk'+repId(o.x.t))===x.id);return j>=0?'news:'+j:null};
+const repWhen=x=>x.day?new Date(x.t).toISOString().slice(0,10):dtm(x.t);
+const repRows=list=>list.map(c=>({d:'rep:'+c.id,c:[{t:c.day?repWhen(c):age(Date.now()-c.t)+' AGO',n:1},{t:up(c.src)+(c.srcs.length>1?' +'+(c.srcs.length-1):''),cls:'halo',n:1},c.tx,{t:String(c.items.length),n:1}]}));
+const REPH=[['Latest report'],['Source'],['Headline'],['Reports',1]];
+S.rep=k=>{const c=reported().find(y=>y.id===k);if(!c)return null;const first=c.items[c.items.length-1];
+  return{t:'Reported outage',tag:'NEWS WATCH · '+c.srcs.length+' SOURCE'+(c.srcs.length>1?'S':'')+' · NOT MEASURED',feeds:['wire','ap','news'],
+    h:para(c.tx)+kv([['State','REPORTED · UNCONFIRMED','warn'],['Sources',c.srcs.join(' · ')],['Headlines matched',num(c.items.length)],['First report',repWhen(first)],['Latest report',repWhen(c)]])+
+      h3('Headlines, newest first')+tbl([['When'],['Source'],['Headline'],['Story']],c.items.map(x=>({d:repRef(x),c:[{t:repWhen(x).slice(5,16),n:1},{t:up(x.src),cls:'halo',n:1},x.tx,{h:ext('Open',x.l),n:1}]})))+
+      para(REPNOTE,1)+go([['All reported outages','reps'],['Net outages','outs']]),src:[]}};
+S.reps=()=>{const r=reported();
+  return{t:'Reported outages',tag:'NEWS WATCH · '+r.length+' IN 24 H · NOT MEASURED',feeds:['wire','ap','news'],
+    h:kv([['Stories in 24 h',num(r.length),r.length?'warn':''],['Headlines matched',num(r.reduce((a,c)=>a+c.items.length,0))],['In the event stream','LATEST 3 · 1 LINE HELD']])+
+      (r.length?tbl(REPH,repRows(r)):para('No headline on the wire, AP or Wikipedia in the last 24 hours reads as an outage.',1))+
+      trend('rep','Reported outage stories in 24 h, by snapshot','')+para(REPNOTE,1)+go([['Net outages','outs'],['Event stream','events'],['World Wire','wire']]),src:[]}};
+S.outs=()=>{const o=D('outage')||{on:0,big:0,list:[]},r=D('radar'),rp=reported();if(!D('outage')&&!r)return null;
+  return{t:'Net outages',tag:'NET · '+o.on+' ONGOING'+(r&&radFresh()?' · RADAR · '+r.open+' OPEN':'')+(rp.length?' · NEWS · '+rp.length+' REPORTED':''),feeds:['outage','radar'],
+    h:kv([r?['Confirmed, still open',num(r.open),r.open?'crit':'']:null,r?['Confirmed in '+r.days+' days',num(r.items.length)]:null,['Signals ongoing now',num(o.on),o.on?'warn':''],[o.by==='radar'?'Ongoing, verified by Cloudflare':'Ongoing, drop of 15% or more',num(o.big),o.big?'crit':''],['Countries with a signal in 24 h',num(o.list.length)],['Reported in the news, 24 h',num(rp.length),rp.length?'warn':'']])+
       (r?h3('Confirmed outages · Cloudflare Radar · last '+r.days+' days')+tbl([['Where'],['Cause'],['Scope'],['State'],['Started'],['Length',1]],r.items.map(x=>{const st=rstate(x);return{d:'rad:'+x.id,c:[{t:x.who,cls:'halo'},ocause(x.cause,1),RTYPE[x.type]||up(x.type),{t:st[0],cls:st[1],n:1},{t:dtm(x.s),n:1},{t:age((x.e==null?Date.now():x.e)-x.s),n:1}]}}))+(radFresh()?'':para('This list was last read '+ago(state.radar.at)+' and is out of date: the Ghostline server has no Cloudflare token (bin/radar-token.txt), or Radar did not answer. States shown may no longer hold.'))+para(RADNOTE,1):'')+
-      h3('Measured signals · IODA · last 24 hours')+
-      tbl([['Country'],['State'],['Signal'],['Drop',1],['Started'],['Duration',1]],o.list.map(x=>{const st=ostate(x);return{d:'out:'+x.cc,c:[{t:x.name,cls:'halo'},{t:st[0],cls:st[1],n:1},osrc(x.src,1),{t:opct(x.drop),cls:x.on?st[1]:'',n:1},{t:dtm(x.s),n:1},{t:odur(x),n:1}]}}))+
-      trend('outs','Countries with an ongoing signal, by snapshot','')+para(OUTNOTE,1)+
+      h3(o.by==='radar'?'Traffic anomalies · Cloudflare Radar · last 24 hours':'Measured signals · IODA · last 24 hours')+
+      tbl([['Country'],['State'],['Signal'],[o.by==='radar'?'Verified':'Drop',1],['Started'],['Duration',1]],o.list.map(x=>{const st=ostate(x);return{d:'out:'+x.cc,c:[{t:x.name,cls:'halo'},{t:st[0],cls:st[1],n:1},osrc(x.src,1)+(x.net?' · '+x.net:''),{t:x.ver!=null?(x.ver?'YES':'NO'):opct(x.drop),cls:x.on?st[1]:'',n:1},{t:dtm(x.s),n:1},{t:odur(x),n:1}]}}))+
+      trend('outs','Countries with an ongoing signal, by snapshot','')+para(outNote(),1)+
+      h3('Reported in the news · last 24 hours · not measured')+(rp.length?tbl(REPH,repRows(rp)):para('No headline in the last 24 hours reads as an outage.',1))+para('Closed and classified networks, and failures inside one organisation, never show up in public internet measurements. They can only appear here, from headlines.',1)+go([['About the news watch','reps']])+
       para('For crowd-sourced reports on a named service (a bank, a carrier, a game), use Downdetector; it publishes no free data feed, so it is linked here, not shown.',1),
-    src:[['IODA dashboard','https://ioda.inetintel.cc.gatech.edu/'],['Cloudflare Radar outage center','https://radar.cloudflare.com/outage-center'],['Downdetector','https://downdetector.com/']]}};
+    src:[['IODA dashboard','https://ioda.inetintel.cc.gatech.edu/'],['Cloudflare Radar traffic anomalies','https://radar.cloudflare.com/outage-center#traffic-anomalies'],['Cloudflare Radar outage center','https://radar.cloudflare.com/outage-center'],['Downdetector','https://downdetector.com/']]}};
 
 S.kp=()=>{const k=D('kp');if(!k||!k.length)return null;const now=k[k.length-1],mx=k.reduce((a,b)=>b.kp>a.kp?b:a,k[0]),g=v=>v>=5?'G'+Math.min(5,Math.floor(v)-4):'';const cls=v=>v>=7?'crit':v>=5?'warn':'';
   return{t:'Planetary Kp index',tag:'NOAA SWPC · 3-HOUR',feeds:['kp'],
@@ -325,10 +350,10 @@ S.heat=()=>{const p=heatParts(),tot=p.reduce((a,x)=>a+x[1]*x[2],0);
     h:para('One number for "how loud is the world right now". It is this deck\'s own formula, not an official scale: six terms, each clamped to 0–1, multiplied by a weight and added up.')+
     tbl([['Term'],['Reading'],['How it is scored'],['Score',1],['Weight',1],['Adds',1]],p.map(x=>({d:x[4],c:[{t:x[0],cls:'halo',n:1},x[3],x[5],{t:Math.round(x[1]*100)+'%',cls:x[1]>=.66?'crit':x[1]>=.33?'warn':''},Math.round(x[2]*100)+'%',num(x[1]*x[2]*100,1)]})))+
     kv([['Total',num(tot*100,1)+' / 100',tot>=.75?'crit':tot>=.5?'warn':'halo'],['Largest contributor',p.slice().sort((a,b)=>b[1]*b[2]-a[1]*a[2])[0][0]]])+
-    para('The ring turns amber at 50 and red at 75. Each row opens the readings behind that term.',1)+(()=>{const cf=conflictHeat(),c=D('conflict'),two=c&&c.spots?c.spots.filter(x=>(x.heavy&&x.a>=4||x.a>=12)&&HEAT2X[x.cc]):[];return para('The conflict term counts hotspots the conflict globe draws red: heavy weapons with at least 4 reports, or at least 12 reports of any kind, in the last 24 hours. A red hotspot in the United States, Russia, India, Israel or China counts twice. Now: '+cf.red+' red, '+cf.dbl+' of them counted twice'+(two.length?' ('+two.map(x=>x.name.split(',')[0]).join(', ')+')':'')+', so '+cf.w+' ÷ 60.',1)+para('This measures news reporting of armed conflict, not verified incidents. Hotspots in the United States are often statements made in Washington or New York about wars elsewhere, so doubling them weights talk as well as fighting. Gaza and the West Bank are doubled only where GDELT codes the place to Israel. With wars under way the term rarely falls low, so it lifts the floor of the index. The ÷ 60 scale was set from two days of readings and should be revisited once there is more history.',1)})(),src:[]}};
+    para('The ring turns amber at 50 and red at 75. Each row opens the readings behind that term.',1)+(()=>{const cf=conflictHeat(),c=D('conflict'),two=c&&c.spots?c.spots.filter(x=>(x.heavy&&x.a>=4||x.a>=12)&&HEAT2X[x.cc]):[];return para('The conflict term counts hotspots the conflict globe draws red: heavy weapons with at least 4 reports, or at least 12 reports of any kind, in the last 24 hours. A red hotspot in the United States, Russia, India, Israel or China counts twice. Now: '+cf.red+' red, '+cf.dbl+' of them counted twice'+(two.length?' ('+two.map(x=>x.name.split(',')[0]).join(', ')+')':'')+', so '+cf.w+' ÷ 120 (it was ÷ 60 at first, which kept the term near its ceiling).',1)+para('This measures news reporting of armed conflict, not verified incidents. Hotspots in the United States are often statements made in Washington or New York about wars elsewhere, so doubling them weights talk as well as fighting. Gaza and the West Bank are doubled only where GDELT codes the place to Israel. With wars under way the term rarely falls low, so it lifts the floor of the index. The ÷ 120 scale was set on 2026-11-21 from four days of hourly readings (32 to 56 weighted) and is still provisional.',1)})(),src:[]}};
 S.events=()=>{const ev=events().reverse();
   return{t:'Event stream',tag:ev.length+' EVENTS · ALL FEEDS MERGED',feeds:['quakes','eonet','kev'].concat(CORPS.map(c=>'st_'+c[0])),
-    h:para('The deck shows the latest six. This is the full merged list, newest first: quakes of M4.5 and up, open natural events, the five newest exploited-vulnerability listings, any status page that is not all-clear, a jet early-warning level of 4 or 5, and Crash Watch threshold crossings.',1)+
+    h:para('The deck shows the latest six. This is the full merged list, newest first: quakes of M4.5 and up, open natural events, the five newest exploited-vulnerability listings, any status page that is not all-clear, a jet early-warning level of 4 or 5, confirmed and measured network outages, the three latest outage stories reported in the news, and Crash Watch threshold crossings.',1)+
     tbl([['UTC'],['Event']],ev.map(x=>({d:x.d,c:[{t:evStamp(x).trim(),n:1},{t:x.tx.replace(/\s+/g,' '),cls:x.lv||''}]}))),src:[]}};
 
 const feedRows=list=>tbl([['Feed'],['State'],['Reading age',1],['Polled',1],['Misses',1],['Endpoint']],list.map(f=>{const s=state[f.id],fails=(window.SNAP&&window.SNAP.fails&&window.SNAP.fails[f.id])||0,u=feedUrl(f);
@@ -354,7 +379,7 @@ S.about=()=>({t:'Ghostline // Global Overwatch',tag:'ABOUT THIS DECK',feeds:[],
 
 /* ---------- the sheet itself ---------- */
 const dr=$('dr'),box=$('drbox'),body=$('drb');let stack=[],opener=null,anchor=null;
-function place(){const vw=innerWidth,vh=innerHeight,sc=(stage.getBoundingClientRect().width/4000)||1;
+function place(){const vw=innerWidth,vh=innerHeight,sc=(stage.getBoundingClientRect().width/((window.GHOSTLINE_W||10000)/2.5))||1;
   box.style.fontSize=Math.max(11.5,Math.min(sc*10*1.05,vh/46,vw/40))+'px';   /* tracks the deck's own scale, with a floor so it is always readable */
   const w=box.offsetWidth,h=box.offsetHeight,cx=anchor?anchor[0]:vw/2;
   box.style.left=Math.max(8,Math.min(vw-w-8,cx-w/2))+'px';box.style.top=Math.max(8,(vh-h)/2)+'px'}
